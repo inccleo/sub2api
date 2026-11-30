@@ -1,3 +1,4 @@
+import type { PlazaCurrencySettings } from '@/api/modelPlaza';
 /**
  * Admin Settings API endpoints
  * Handles system settings management for administrators
@@ -516,6 +517,8 @@ export interface SystemSettings {
   smtp_from_email: string;
   smtp_from_name: string;
   smtp_use_tls: boolean;
+  email_provider: "smtp" | "resend";
+  resend_api_key_configured: boolean;
   // Cloudflare Turnstile settings
   turnstile_enabled: boolean;
   turnstile_site_key: string;
@@ -622,6 +625,7 @@ export interface SystemSettings {
   grok_default_base_url_mode: string;
   grok_video_source_url_enabled: boolean;
   openai_409_omit_encrypted_history_enabled: boolean;
+  openai_400_omit_encrypted_history_enabled: boolean;
 
   // Per-platform account auto-pause thresholds (100 = disabled)
   account_scheduling_thresholds: AccountSchedulingThresholdsMap;
@@ -753,9 +757,6 @@ export interface SystemSettings {
   openai_advanced_scheduler_effective_weight_session_sticky?: string;
 
   // 余额、订阅到期与账号限额通知
-  balance_forecast_enabled: boolean;
-  balance_forecast_threshold_hours: number;
-  balance_forecast_max_notifications: number;
   balance_low_notify_enabled: boolean;
   balance_low_notify_threshold: number;
   balance_low_notify_recharge_url: string;
@@ -778,11 +779,14 @@ export interface SystemSettings {
 
   // Subscription feature switch (user sidebar "My Subscriptions" entry)
   subscription_enabled: boolean;
+  api_key_multi_group_enabled?: boolean;
 
   // Model Plaza feature switches + description
   model_plaza_enabled: boolean;
   model_plaza_require_auth: boolean;
   model_plaza_description: string;
+  model_plaza_usd_to_cny_rate?: number;
+  model_plaza_currency?: PlazaCurrencySettings;
   plugin_management_enabled: boolean;
 
   // Support tickets (网站工单) switch + form config
@@ -926,6 +930,8 @@ export interface UpdateSettingsRequest {
   smtp_from_email?: string;
   smtp_from_name?: string;
   smtp_use_tls?: boolean;
+  email_provider?: "smtp" | "resend";
+  resend_api_key?: string;
   turnstile_enabled?: boolean;
   turnstile_site_key?: string;
   turnstile_secret_key?: string;
@@ -1021,6 +1027,7 @@ export interface UpdateSettingsRequest {
   grok_default_base_url_mode?: string;
   grok_video_source_url_enabled?: boolean;
   openai_409_omit_encrypted_history_enabled?: boolean;
+  openai_400_omit_encrypted_history_enabled?: boolean;
   account_scheduling_thresholds?: AccountSchedulingThresholdsMap;
   enable_identity_patch?: boolean;
   identity_patch_prompt?: string;
@@ -1123,9 +1130,6 @@ export interface UpdateSettingsRequest {
   openai_advanced_scheduler_weight_previous_response?: string;
   openai_advanced_scheduler_weight_session_sticky?: string;
   // 余额、订阅到期与账号限额通知
-  balance_forecast_enabled?: boolean;
-  balance_forecast_threshold_hours?: number;
-  balance_forecast_max_notifications?: number;
   balance_low_notify_enabled?: boolean;
   balance_low_notify_threshold?: number;
   balance_low_notify_recharge_url?: string;
@@ -1146,11 +1150,14 @@ export interface UpdateSettingsRequest {
 
   // Subscription feature switch
   subscription_enabled?: boolean;
+  api_key_multi_group_enabled?: boolean;
 
   // Model Plaza feature switches + description
   model_plaza_enabled?: boolean;
   model_plaza_require_auth?: boolean;
   model_plaza_description?: string;
+  model_plaza_usd_to_cny_rate?: number;
+  model_plaza_currency?: PlazaCurrencySettings;
   plugin_management_enabled?: boolean;
 
   // Support tickets (网站工单) switch + form config
@@ -1214,9 +1221,7 @@ export async function updateSettings(
   return data;
 }
 
-/**
- * Test SMTP connection request
- */
+/** Test SMTP connection request. Resend is validated by the test-email send action. */
 export interface TestSmtpRequest {
   smtp_host: string;
   smtp_port: number;
@@ -1245,6 +1250,8 @@ export async function testSmtpConnection(
  */
 export interface SendTestEmailRequest {
   email: string;
+  email_provider?: "smtp" | "resend";
+  resend_api_key?: string;
   smtp_host: string;
   smtp_port: number;
   smtp_username: string;
@@ -1694,7 +1701,7 @@ export async function updateBetaPolicySettings(
 // --- Web Search Emulation Config ---
 
 export interface WebSearchProviderConfig {
-  type: "brave" | "tavily" | "deepseek";
+  type: "brave" | "tavily" | "deepseek" | "exa";
   api_key: string;
   api_key_configured: boolean;
   quota_limit: number | null;

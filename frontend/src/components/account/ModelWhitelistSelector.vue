@@ -192,6 +192,8 @@ watch(
     () => props.accountId,
     () => props.syncCredentials?.platform,
     () => props.syncCredentials?.type,
+    () => props.syncCredentials?.upstream_kind,
+    () => props.syncCredentials?.account_id,
     () => props.syncCredentials?.base_url,
     () => props.syncCredentials?.api_key,
     () => props.syncCredentials?.proxy_id
@@ -296,6 +298,10 @@ const copyModelId = async (model: string) => {
 const addCustom = () => {
   const model = customModel.value.trim()
   if (!model) return
+  if (model.includes('*')) {
+    appStore.showInfo(t('admin.accounts.modelWildcardNotSupported'))
+    return
+  }
   if (props.modelValue.includes(model)) {
     appStore.showInfo(t('admin.accounts.modelExists'))
     return

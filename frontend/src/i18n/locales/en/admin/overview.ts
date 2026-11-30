@@ -589,7 +589,11 @@ export default {
         rpmLimitPlaceholder: '0 = unlimited',
         rpmLimitHint: 'Max requests per minute for this user; 0 = unlimited. Acts as a fallback only when the group has no rpm_limit set.'
       },
+      liveUsageHint: 'Refreshes this page once per minute. Concurrency shows used / limit. RPM shows the existing user limiter count / limit, resets each calendar minute and may include rejected attempts. Zero limits mean unlimited (∞); usage is still counted. Requests rejected by the earlier group check are excluded.',
+      liveConcurrency: 'Concurrency',
+      liveUsageUnavailable: 'Unavailable',
       columns: {
+        liveUsage: 'Concurrency / RPM',
         user: 'User',
         id: 'ID',
         email: 'Email',
@@ -866,14 +870,14 @@ export default {
     // Groups
     groups: {
       antiDistillation: {
-        title: 'OpenAI anti-distillation protection (zero-cache rule)',
-        enable: 'Enable protection for this OpenAI group',
-        rule: 'Across a customer’s API keys and protected OpenAI groups, pause new requests to protected groups when at least 18 of the latest 20 fully completed text requests with explicit cache statistics report zero cache reads. An email notification is sent asynchronously to the customer’s account email. Unknown cache statistics are excluded.',
+        title: 'Anti-distillation protection (non-streaming zero-cache rule)',
+        enable: 'Protect non-streaming requests in this group',
+        rule: 'Across a customer’s API keys, pause new non-streaming requests for the same group and model when at least 18 of its latest 20 fully completed non-streaming text requests with explicit cache statistics report zero cache reads. Email notification is asynchronous. Streaming requests and unknown cache statistics are excluded.',
         signalHint: 'Zero cache is a protection signal, not a finding of distillation. Normal new conversations and uncached workloads can also trigger it.',
         pauseMinutes: 'Pause duration (minutes)',
         minutesHint: 'Set an integer from 1 to 1440; default: 5 minutes. The triggering group determines the duration. An active pause is never extended.',
         invalidMinutes: 'Enter an integer between 1 and 1440.',
-        scopeHint: 'Only new requests to protected groups are affected; existing streams finish normally. Unprotected groups remain available. Requests are not automatically moved to a more expensive group.',
+        scopeHint: 'Streaming requests remain exempt, including during a pause. Other customers, groups and models are unaffected. A downstream relay is treated as one customer; its end users are not identified. Requests are not moved to a more expensive group.',
         saveHint: 'Save this setting separately; it takes effect within 10 seconds. The group save button below is not required. Disabling protection releases this group once the setting takes effect.',
         createHint: 'Disabled by default. Create the group first, then edit it to configure and save protection separately.',
         save: 'Save protection settings',
@@ -1333,7 +1337,11 @@ export default {
         title: 'OpenAI Fast mode',
         force: 'Force Fast (priority)',
         hint: 'Forces service_tier=priority on OpenAI requests in this group. The global Fast/Flex policy can still filter or block it. New requests update immediately after saving; existing WebSocket sessions must reconnect.',
+        forceUltrafast: 'Force Ultra Fast (ultrafast)',
+        ultrafastHint: 'Forces Ultra Fast (service_tier=ultrafast) on supported models. Pro 200 includes GPT-6.2 Sol Ultrafast. Pro 500 includes both Sol and Astra Ultrafast. Other subscriptions use the tiers advertised by their account. If unavailable, Force Fast takes precedence over the client tier. GPT-6.2 Sol and Astra cost 3× Standard before March 1, 2027 00:00 Pacific, then 6×. GPT-6 Astra and GPT-6.1 Sol cost 6×. Channels can override the Ultra Fast multiplier. Free Fast excludes Ultra Fast; Free UltraFast is a separate setting.',
         free: 'Free Fast',
+        freeUltrafast: 'Free UltraFast',
+        freeUltrafastHint: 'Bill requests settled at the ultrafast tier to customers at Standard prices, including cache reads and writes. Independent of Free Fast; does not force UltraFast upstream, and preserves actual-tier account cost statistics.',
         freeHint: 'Fast requests in this group still use the priority tier, but customers are charged the equivalent Standard price.'
       },
       invalidRequestFallback: {

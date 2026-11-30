@@ -17,13 +17,19 @@ export default {
         payment: '支付设置',
       },
       features: {
+        apiKeyMultiGroup: {
+          title: 'API Key 多分组',
+          description: '默认开启。关闭后，新建和编辑 Key 只选择主分组，网关只使用主分组。已有额外绑定会保留，重新开启后恢复；历史用量不变。',
+          enabled: '允许 API Key 同时使用多个分组',
+        },
+
         smartOpsSidebar: {
           title: '智能运维侧边栏',
           description: '选择侧边栏中展示的智能运维入口。保存后对所有管理员生效；仅隐藏菜单，不会停止后台任务、修改功能配置或禁止直接访问页面。',
           showAll: '全部显示',
           hideAll: '全部隐藏',
           count: '已选择 {visible} / {total} 个入口',
-          hint: '全部隐藏后，侧边栏将收起智能运维分组。请求采集等入口仍受原有功能启用条件控制。'
+          hint: '全部隐藏会隐藏上述入口。请求采集等入口仍受原有功能启用条件控制。'
         },
         excelBpsImages: {
           mode: '图片传输方式',
@@ -124,6 +130,13 @@ export default {
           enabledHint: '开启后顶栏显示入口，页面可通过 /model-plaza 独立访问。',
           requireAuth: '需要登录才可访问',
           requireAuthHint: '开启后未登录访问将跳转登录页；关闭则公开可见，匿名访客仅展示非专属分组。',
+          currencyHelp: '以下仅控制广场展示。默认按 1 站内额度 = 1 USD 展示，适用于原有美元价卡；请按本站经营口径设置，不会改变充值或计费。',
+          customerCurrency: '客户折后价币种', officialCurrency: '官方参考价默认币种',
+          walletValue: '1 站内额度的参考价值', walletCurrency: '额度参考价值币种',
+          overrides: '官方参考价币种覆盖', overridesHelp: '模型规则优先于平台规则，其余使用默认币种。平台 ID 和模型 ID 完整匹配，忽略大小写；不预设地区或供应商名单。',
+          scope: '匹配范围', platform: '平台', model: '模型', target: '平台或模型 ID', ruleCurrency: '参考价币种', addRule: '添加覆盖规则', invalidRules: '请填写完整且不重复的平台或模型 ID。',
+          displayExchangeRate: '广场美元／人民币展示汇率',
+          displayExchangeRateHint: '1 USD 对应的 CNY，默认 7.00。固定参考值，仅供广场币种切换；不修改充值、订阅、渠道价或扣费。',
           priceDescription: '价格说明（Markdown）',
           priceDescriptionHint: '展示在模型广场页面顶部，可用于说明计费规则、汇率、优惠活动等。',
         },
@@ -500,8 +513,8 @@ export default {
         defaultSubscriptionsDuplicate: '默认订阅存在重复分组：{groupId}。每个分组只能出现一次。',
         subscriptionGroup: '订阅分组',
         subscriptionValidityDays: '有效期（天）',
-        defaultPlatformQuotas: '默认平台限额（注册时分配）',
-        defaultPlatformQuotasHint: '新用户注册时自动获得这里配置的限额；已有用户不受影响。留空 = 该平台该窗口不限制。',
+        defaultPlatformQuotas: '默认平台限额（创建用户时分配）',
+        defaultPlatformQuotasHint: '后台创建或自行注册的普通用户会自动获得这里配置的限额；已有用户不受影响。留空 = 该平台该窗口不限制。',
         platformQuotaNotice: '月限额为 30 天滚动窗口，非自然月',
       },
 
@@ -579,7 +592,9 @@ export default {
       },
       gatewayForwarding: {
         omitEncryptedHistory409: '409 省略加密内容',
-        omitEncryptedHistory409Hint: '默认关闭。HTTP Responses 在发送前因原加密历史账号不可用或路线变化返回 409 时，省略旧密文并重新选择合格账号，最多处理一次。保留可读文本和工具调用关系，但被省略的上下文将丢失，不能保证会话完整或上游接受。当前加密任务、服务端会话指针、WebSocket、交付未确认和存储故障不适用；不会重放已发送的请求。',
+        omitEncryptedHistory409Hint: '默认关闭。HTTP Responses 和已确认当前轮尚未发送的 WebSocket 可基于现存可读任务及已完成工具结果，自动选择合格账号并在需要时建立新的上游会话；旧不可读历史可能丢失，无需确认或重开客户端会话。启用后，成功交付的任务可在内部共享存储保留最多 30 分钟的可读上下文，每个用户/API Key 最多八条、合计 512 KiB，仅供同一任务恢复，不写正文日志。无可读线索、交付未确认和存储故障仍受保护。不会自动重放已发送的生成或已完成工具，不能保证上游接受。',
+        omitEncryptedHistory400: '400 加密历史有损恢复',
+        omitEncryptedHistory400Hint: '默认关闭。原生 HTTP Responses 明确返回加密内容无效的 400、常规恢复未成功时，最多增加一次同账号恢复，且本次恢复不得超过第 3 次上游发送。省略当前可读任务之前的旧密文，保留可读文本和工具关系；被省略的上下文将丢失，不保证续接成功。支持 409 省略后的合格请求。当前加密任务、压缩状态、服务端会话指针、WebSocket、200 流内错误、已有输出和交付不确定不适用。',
         title: '请求转发行为',
         description: '控制请求转发到上游 OAuth 账号时的行为',
         grokDefaultTextModel: '默认 Grok 文本模型',
@@ -629,7 +644,7 @@ export default {
         cacheTTL5m: '5 分钟',
         cacheTTL1h: '1 小时',
         anthropicCacheTTL1hInjection: 'Anthropic 缓存 TTL 注入',
-        anthropicCacheTTL1hInjectionHint: '开启后，对 Anthropic OAuth/Setup Token 请求体中已有的 ephemeral 缓存块强制写入 1h；响应 usage 默认按 5m 回写计费，账号级 TTL 计费设置优先。',
+        anthropicCacheTTL1hInjectionHint: '开启后，对 Anthropic OAuth/Setup Token 请求体中已有的 ephemeral 缓存块强制写入 1h，Claude Code 压缩请求除外，写入 5m；响应 usage 默认按 5m 回写计费，账号级 TTL 计费设置优先。',
         rewriteMessageCacheControl: '改写消息缓存断点',
         rewriteMessageCacheControlHint: '默认关闭，保留客户端在 messages 内容块中的 cache_control。开启后会清除客户端断点并注入代理断点，适合不自行管理缓存策略的客户端。',
         clientDatelineNormalization: '客户端 dateline 归一化',
@@ -1112,15 +1127,6 @@ export default {
         allowUserRefund: '允许用户退款',
         enableConflict: '{method} 已有启用中的服务商实例：{provider}。请先停用现有实例后再启用或切换。',
       },
-      balanceForecast: {
-        title: "余额耗尽预测提醒",
-        description: "按最近 24 小时已结算的余额消费估算剩余时间；默认关闭，与金额提醒独立。",
-        enabled: "启用预测提醒",
-        threshold: "提前提醒（小时，最多 168）",
-        cap: "每个连续预警期通知上限（1–10）",
-        hint: "默认提前 12 小时、最多 3 次；每小时至多一轮。复用充值链接、已验证通知邮箱和退订偏好。低样本或结算覆盖不足时不发送；发送结果不确定也占用额度。剩余时长持续一小时高于阈值的 120% 后，才开始新的预警期。",
-        invalid: "预测提前时间须为 0–168 小时之间的正数，通知上限须为 1–10 的整数。",
-      },
       balanceNotify: {
         title: '余额不足提醒',
         description: '当用户余额低于阈值时发送邮件提醒',
@@ -1148,8 +1154,16 @@ export default {
         enabledHint: '开启后，系统会在订阅到期前 7 天、3 天、1 天各发送一次提醒。'
       },
       smtp: {
-        title: 'SMTP 设置',
-        description: '配置用于发送验证码的邮件服务',
+        title: '邮件发送设置',
+        description: '配置用于发送账户邮件和通知邮件的服务',
+        provider: '邮件服务商',
+        smtpHint: '使用现有 SMTP 服务器。默认服务商仍为 SMTP。',
+        resendHint: '使用 Resend 发送邮件。请先创建 API Key 并在 Resend 验证发件域名。',
+        resendAPIKey: 'Resend API Key',
+        resendKeyPlaceholder: 're_…',
+        resendKeyConfiguredPlaceholder: '********',
+        resendKeyHint: '密钥在服务端加密保存，API 不会返回密钥内容。',
+        resendKeyConfiguredHint: 'API Key 已配置。留空即可保留现有密钥。',
         testConnection: '测试连接',
         testing: '测试中...',
         host: 'SMTP 主机',

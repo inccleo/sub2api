@@ -274,7 +274,15 @@ type rechargeBonusQuote struct {
 // quoteRechargeBonus 按配置模式报价。currency 用于折扣模式实付基数的精度。
 // 未配置阶梯时保留本 fork 的固定套餐；显式阶梯优先且不叠加套餐赠送。
 // 已配置阶梯但未命中、或折扣百分比 ≥ 100 时按无优惠处理。
+//
+// suppressPackages 用于调用方显式要求「不发放固定套餐赠送」的场景
+// （例如不可叠加的优惠券）。上游语义是清空阶梯即无优惠，本 fork 中
+// 清空阶梯会退回固定套餐，因此这里需要一个独立开关。
 func quoteRechargeBonus(cfg *PaymentConfig, paymentAmount float64, currency string) rechargeBonusQuote {
+	return quoteRechargeBonusWithOptions(cfg, paymentAmount, currency, false)
+}
+
+func quoteRechargeBonusWithOptions(cfg *PaymentConfig, paymentAmount float64, currency string, suppressPackages bool) rechargeBonusQuote {
 	multiplier := defaultBalanceRechargeMultiplier
 	var tiers []RechargeBonusTier
 	mode := RechargeBonusModeBonus
@@ -285,7 +293,7 @@ func quoteRechargeBonus(cfg *PaymentConfig, paymentAmount float64, currency stri
 	}
 	base := calculateCreditedBalance(paymentAmount, multiplier)
 	quote := rechargeBonusQuote{PayBase: paymentAmount, Credited: base}
-	if len(tiers) == 0 && paymentAmount > 0 && !math.IsInf(paymentAmount, 0) {
+	if len(tiers) == 0 && !suppressPackages && paymentAmount > 0 && !math.IsInf(paymentAmount, 0) {
 		gift := rechargeBonusForAmount(paymentAmount)
 		quote.Credited = calculateCreditedBalanceWithBonus(paymentAmount, gift, multiplier)
 		quote.Bonus = decimal.NewFromFloat(quote.Credited).Sub(decimal.NewFromFloat(base)).Round(2).InexactFloat64()

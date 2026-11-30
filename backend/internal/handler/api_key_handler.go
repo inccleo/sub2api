@@ -139,6 +139,14 @@ func (h *APIKeyHandler) List(c *gin.Context) {
 		}
 	}
 	filters.ExcludeNames = []string{service.ImageWorkbenchAPIKeyName}
+	if strings.EqualFold(strings.TrimSpace(params.SortBy), "usage") {
+		start, end, err := parseAPIKeyUsageRange(c.Query("start_date"), c.Query("end_date"), c.Query("timezone"))
+		if err != nil {
+			response.BadRequest(c, err.Error())
+			return
+		}
+		filters.UsageStartTime, filters.UsageEndTime = start, end
+	}
 
 	keys, result, err := h.apiKeyService.List(c.Request.Context(), subject.UserID, params, filters)
 	if err != nil {
@@ -261,8 +269,13 @@ func (h *APIKeyHandler) Update(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	if key.UserID != subject.UserID || service.IsImageWorkbenchAPIKey(key) {
+	// ImageWorkbench 的内部 Key 在用户侧完全不可见；越权访问仍按上游语义返回 403。
+	if service.IsImageWorkbenchAPIKey(key) {
 		response.NotFound(c, "API key not found")
+		return
+	}
+	if key.UserID != subject.UserID {
+		response.Forbidden(c, "Insufficient permissions")
 		return
 	}
 
@@ -343,8 +356,13 @@ func (h *APIKeyHandler) Delete(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	if key.UserID != subject.UserID || service.IsImageWorkbenchAPIKey(key) {
+	// ImageWorkbench 的内部 Key 在用户侧完全不可见；越权访问仍按上游语义返回 403。
+	if service.IsImageWorkbenchAPIKey(key) {
 		response.NotFound(c, "API key not found")
+		return
+	}
+	if key.UserID != subject.UserID {
+		response.Forbidden(c, "Insufficient permissions")
 		return
 	}
 

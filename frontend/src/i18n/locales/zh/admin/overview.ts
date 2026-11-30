@@ -567,7 +567,11 @@ export default {
       passwordCopied: '密码已复制',
       creating: '创建中...',
       updating: '更新中...',
+      liveUsageHint: '每分钟刷新当前页。并发为当前占用／上限；RPM 为现有用户级限流计数／上限，每个自然分钟重置，可能包含被限流请求。上限为 0 表示不限额（∞），仍记录使用量；不包含在分组检查阶段被拒绝的请求。',
+      liveConcurrency: '并发',
+      liveUsageUnavailable: '暂不可用',
       columns: {
+        liveUsage: '并发 / RPM',
         user: '用户',
         id: 'ID',
         email: '邮箱',
@@ -863,14 +867,14 @@ export default {
     // Groups Management
     groups: {
       antiDistillation: {
-        title: 'OpenAI 防蒸馏保护（零缓存规则）',
-        enable: '启用本 OpenAI 分组的保护',
-        rule: '同一客户跨 API Key、跨已开启的 OpenAI 分组，最近 20 条完整成功且缓存统计明确的有效文本请求中，至少 18 条缓存读取为 0 时，暂停该客户在已开启分组的新请求，并异步通知其账号邮箱。未知缓存统计不计入。',
+        title: '防蒸馏保护（非流式零缓存规则）',
+        enable: '启用本分组的非流式保护',
+        rule: '同一客户跨 API Key，在本分组同一模型的最近 20 条完整成功且缓存统计明确的非流式文本请求中，至少 18 条缓存读取为 0 时，暂停该客户在本分组该模型的非流式新请求，并异步通知其账号邮箱。流式请求及未知缓存统计不计入。',
         signalHint: '零缓存仅是保护信号，不代表已认定蒸馏。正常的新会话和无缓存场景也可能触发。',
         pauseMinutes: '暂停请求时长（分钟）',
         minutesHint: '可设置 1–1440 分钟，默认 5 分钟；由触发保护的分组决定，已开始的暂停不会续期。',
         invalidMinutes: '请输入 1–1440 之间的整数。',
-        scopeHint: '仅影响已开启保护分组的新请求；现有流式响应继续完成。未开启的分组不受此保护限制，也不会自动转入更高价格的分组。',
+        scopeHint: '流式请求始终豁免（包括暂停期间）；其他客户、分组和模型不受影响。下游中转站按本站一个客户处理，不识别其中的终端用户。不会自动转入更高价格的分组。',
         saveHint: '本项单独保存，最多 10 秒生效；无需点击底部的分组保存按钮。关闭保护后，本分组按配置生效时间恢复放行。',
         createHint: '默认关闭。请先创建分组，再进入“编辑分组”单独配置并保存防蒸馏保护。',
         save: '保存防蒸馏设置',
@@ -1331,7 +1335,11 @@ export default {
         title: 'OpenAI Fast 模式',
         force: '强制使用 Fast（priority）',
         hint: '开启后，此分组的 OpenAI 请求会强制写入 service_tier=priority；全局 Fast/Flex 策略仍可过滤或拦截。保存后新请求立即生效，已建立的 WebSocket 会话需重连。',
+        forceUltrafast: '强制使用 Ultra Fast（ultrafast）',
+        ultrafastHint: '对支持的模型强制使用 Ultra Fast（service_tier=ultrafast）。GPT-6.2 订阅档位按套餐补全：Pro 200 支持 Sol，Pro 500 支持 Sol 和 Astra；其他账号使用其目录明确提供的档位。不可用时，若同时开启强制 Fast 则使用 Fast，否则跟随客户端。6.2 Sol 和 Astra 在2027-03-01 00:00（太平洋时间）前按标准价 3 倍计费，之后恢复 6 倍。GPT-6 Astra 和 GPT-6.1 Sol 为 6 倍。渠道可单独设置 Ultra Fast 倍率。免费 Fast 不包含 Ultra Fast，免费 UltraFast 由独立开关控制。',
         free: '免费 Fast',
+        freeUltrafast: '免费 UltraFast',
+        freeUltrafastHint: '开启后，最终按 ultrafast 档位结算的请求向用户按 Standard 价格计费（含缓存读写）。独立于免费 Fast；不强制上游使用 UltraFast，账号成本统计仍保留实际档位。',
         freeHint: '该分组的 Fast 请求仍使用 priority 档位，但客户实际费用按同一请求的 Standard 价格计算。'
       },
       invalidRequestFallback: {

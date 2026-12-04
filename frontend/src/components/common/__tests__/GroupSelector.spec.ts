@@ -15,8 +15,8 @@ const groups = [
   { id: 2, name: 'Composite', platform: 'composite', status: 'active' }
 ] as any
 
-const mountSelector = (modelValue: number[] = []) => mount(GroupSelector, {
-  props: { modelValue, groups },
+const mountSelector = (modelValue: number[] = [], platform?: string, groupList = groups) => mount(GroupSelector, {
+  props: { modelValue, groups: groupList, ...(platform ? { platform } : {}) },
   global: { stubs: { GroupBadge: { props: ['name'], template: '<span>{{ name }}</span>' }, Icon: true } }
 })
 
@@ -39,5 +39,30 @@ describe('GroupSelector simple-mode binding policy', () => {
     authState.isSimpleMode = true
     const wrapper = mountSelector([1, 2])
     expect(wrapper.emitted('update:modelValue')).toEqual([[[1]]])
+  })
+})
+
+describe('GroupSelector platform compatibility', () => {
+  beforeEach(() => { authState.isSimpleMode = false })
+
+  const platformGroups = [
+    { id: 1, name: 'DeepSeek', platform: 'deepseek', status: 'active' },
+    { id: 2, name: 'OpenCode', platform: 'opencode_go', status: 'active' },
+    { id: 3, name: 'Kimi', platform: 'kimi', status: 'active' },
+    { id: 4, name: 'Composite', platform: 'composite', status: 'active' }
+  ] as any
+
+  it('lets OpenCode accounts select DeepSeek groups', () => {
+    const wrapper = mountSelector([], 'opencode_go', platformGroups)
+    expect(wrapper.text()).toContain('DeepSeek')
+    expect(wrapper.text()).toContain('OpenCode')
+    expect(wrapper.text()).toContain('Composite')
+    expect(wrapper.text()).not.toContain('Kimi')
+  })
+
+  it('does not let DeepSeek accounts select OpenCode groups', () => {
+    const wrapper = mountSelector([], 'deepseek', platformGroups)
+    expect(wrapper.text()).toContain('DeepSeek')
+    expect(wrapper.text()).not.toContain('OpenCode')
   })
 })

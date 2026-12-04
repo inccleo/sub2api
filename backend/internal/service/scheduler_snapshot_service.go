@@ -807,16 +807,16 @@ func (s *SchedulerSnapshotService) handleBulkAccountEvent(ctx context.Context, p
 			continue
 		}
 		accountGroupIDs := s.normalizeGroupIDs(account.GroupIDs)
-		switch {
-		case account.Platform != PlatformAntigravity && isConcreteRequestPlatform(account.Platform):
-			addPlatformGroups(account.Platform, accountGroupIDs)
-		case account.Platform == PlatformAntigravity:
+		if !isConcreteRequestPlatform(account.Platform) {
+			return s.rebuildByGroupIDs(ctx, rebuildGroupIDs, "account_bulk_change", seen)
+		}
+		for _, platform := range servedRequestPlatforms(account.Platform) {
+			addPlatformGroups(platform, accountGroupIDs)
+		}
+		if account.Platform == PlatformAntigravity {
 			// 批量更新可能刚关闭 mixed_scheduling，仍需清理两个兼容平台的旧快照。
-			addPlatformGroups(PlatformAntigravity, accountGroupIDs)
 			addPlatformGroups(PlatformAnthropic, accountGroupIDs)
 			addPlatformGroups(PlatformGemini, accountGroupIDs)
-		default:
-			return s.rebuildByGroupIDs(ctx, rebuildGroupIDs, "account_bulk_change", seen)
 		}
 	}
 
@@ -1015,7 +1015,10 @@ func (s *SchedulerSnapshotService) rebuildByAccount(ctx context.Context, account
 		return nil
 	}
 
-	buckets := s.bucketsForPlatform(account.Platform, groupIDs, seen)
+	buckets := make([]SchedulerBucket, 0, len(servedRequestPlatforms(account.Platform))*2)
+	for _, platform := range servedRequestPlatforms(account.Platform) {
+		buckets = append(buckets, s.bucketsForPlatform(platform, groupIDs, seen)...)
+	}
 	if account.Platform == PlatformAntigravity && account.IsMixedSchedulingEnabled() {
 		buckets = append(buckets, s.bucketsForPlatform(PlatformAnthropic, groupIDs, seen)...)
 		buckets = append(buckets, s.bucketsForPlatform(PlatformGemini, groupIDs, seen)...)
@@ -1721,6 +1724,9 @@ func (s *SchedulerSnapshotService) loadAccountsFromDB(ctx context.Context, bucke
 		groupID = &bucket.GroupID
 	}
 	platforms := []string{bucket.Platform}
+	if groupID != nil {
+		platforms = requestPlatformAccountPlatforms(bucket.Platform)
+	}
 	if useMixed {
 		platforms = append(platforms, PlatformAntigravity)
 	}

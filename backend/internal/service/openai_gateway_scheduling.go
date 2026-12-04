@@ -416,7 +416,7 @@ func openAICompatibleAccountEligibilityFailureReasonBeforeProfit(ctx context.Con
 			return "account_model_not_owned"
 		}
 	}
-	if account.Platform != platform || !account.IsOpenAICompatible() {
+	if !accountServesRequestPlatform(account.Platform, platform) || !account.IsOpenAICompatible() {
 		return "platform_mismatch"
 	}
 	if reason := openAIImageRequestRejection(ctx, account, requestedModel); reason != "" {
@@ -1722,7 +1722,19 @@ func (s *OpenAIGatewayService) listSchedulableAccounts(ctx context.Context, grou
 	if simpleModeAccountScope(ctx, s.cfg) {
 		accounts, err = s.accountRepo.ListSchedulableByPlatform(ctx, platform)
 	} else if groupID != nil {
-		accounts, err = s.accountRepo.ListSchedulableByGroupIDAndPlatform(ctx, *groupID, platform)
+		// DeepSeek groups may also be backed by OpenCode accounts. Query each
+		// compatible platform separately so repositories that only implement the
+		// single-platform method keep working.
+		platforms := requestPlatformAccountPlatforms(platform)
+		accounts, err = s.accountRepo.ListSchedulableByGroupIDAndPlatform(ctx, *groupID, platforms[0])
+		for _, extraPlatform := range platforms[1:] {
+			if err != nil {
+				break
+			}
+			var extra []Account
+			extra, err = s.accountRepo.ListSchedulableByGroupIDAndPlatform(ctx, *groupID, extraPlatform)
+			accounts = append(accounts, extra...)
+		}
 	} else {
 		accounts, err = s.accountRepo.ListSchedulableUngroupedByPlatform(ctx, platform)
 	}

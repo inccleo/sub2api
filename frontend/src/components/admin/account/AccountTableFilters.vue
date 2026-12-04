@@ -19,10 +19,13 @@
 import { computed } from 'vue'; import { useI18n } from 'vue-i18n'; import Select from '@/components/common/Select.vue'; import SearchInput from '@/components/common/SearchInput.vue'
 import type { AdminGroup } from '@/types'
 import { CONCRETE_PLATFORM_OPTIONS } from '@/constants/platforms'
+import { isGroupPlatformCompatible } from '@/utils/groupPlatformCompatibility'
 const props = defineProps<{ searchQuery: string; filters: Record<string, any>; groups?: AdminGroup[] }>()
 const emit = defineEmits(['update:searchQuery', 'update:filters', 'change']); const { t } = useI18n()
 const matchesAccountPlatform = (group: AdminGroup, platform: unknown) =>
-  platform === 'gateway' ? !group.require_oauth_only : group.platform === platform
+  platform === 'gateway'
+    ? !group.require_oauth_only
+    : typeof platform === 'string' && isGroupPlatformCompatible(platform, group.platform)
 const updatePlatform = (value: string | number | boolean | null) => {
   const group = props.filters.group
   const groupMatchesPlatform = !value || !group || group === 'ungrouped' ||

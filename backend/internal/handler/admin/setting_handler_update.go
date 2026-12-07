@@ -1474,6 +1474,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		maxMenuItemURLLen     = 2048
 		maxMenuItemIconSVGLen = 10 * 1024 // 10KB
 		maxMenuItemIDLen      = 32
+		maxMenuItemBadgeLen   = 16
 	)
 
 	customMenuJSON := previousSettings.CustomMenuItems
@@ -1531,6 +1532,11 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			}
 			if len(item.IconSVG) > maxMenuItemIconSVGLen {
 				response.BadRequest(c, "Custom menu item icon SVG is too large (max 10KB)")
+				return
+			}
+			items[i].Badge = strings.TrimSpace(item.Badge)
+			if utf8.RuneCountInString(items[i].Badge) > maxMenuItemBadgeLen {
+				response.BadRequest(c, "Custom menu item badge is too long (max 16 characters)")
 				return
 			}
 			// Auto-generate ID if missing

@@ -7312,6 +7312,35 @@
                     </span>
                   </label>
 
+                  <!-- Badge -->
+                  <div>
+                    <label
+                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
+                    >
+                      {{ t("admin.settings.customMenu.badge") }}
+                    </label>
+                    <input
+                      v-model="item.badge"
+                      type="text"
+                      class="input text-sm"
+                      maxlength="16"
+                      :placeholder="t('admin.settings.customMenu.badgePlaceholder')"
+                      data-testid="custom-menu-badge"
+                    />
+                  </div>
+
+                  <!-- Pin to top -->
+                  <label class="flex items-center gap-2 self-end pb-2">
+                    <input
+                      v-model="item.pin_top"
+                      type="checkbox"
+                      data-testid="custom-menu-pin-top"
+                    />
+                    <span class="text-sm text-gray-700 dark:text-gray-300">
+                      {{ t("admin.settings.customMenu.pinTop") }}
+                    </span>
+                  </label>
+
                   <!-- SVG Icon (full width) -->
                   <div class="sm:col-span-2">
                     <label
@@ -10699,6 +10728,8 @@ const form = reactive<SettingsForm>({
     visibility: "user" | "admin";
     sort_order: number;
     hide_open_button?: boolean;
+    badge?: string;
+    pin_top?: boolean;
   }>,
   custom_endpoints: [] as Array<{
     name: string;
@@ -11732,6 +11763,8 @@ function addMenuItem() {
     url: "",
     visibility: "user",
     sort_order: form.custom_menu_items.length,
+    badge: "",
+    pin_top: false,
   });
 }
 

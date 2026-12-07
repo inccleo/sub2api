@@ -833,6 +833,7 @@ const flagBatchImageAccess = () => canUseBatchImage.value
 // TopOpenAI: Grok 和 ChatGPT 紧跟对话画图；保留新增鹈鹕展示入口。
 function buildSelfNavItems(withDashboard: boolean): NavItem[] {
   const items: NavItem[] = []
+  const pinnedCustomMenuItems: NavItem[] = []
   const grokMenuItems: NavItem[] = []
   const chatGPTMenuItems: NavItem[] = []
   const otherCustomMenuItems: NavItem[] = []
@@ -842,15 +843,21 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
       label: getCustomMenuLabel(item, locale.value),
       icon: null,
       iconSvg: item.icon_svg,
+      badge: item.badge?.trim() || undefined,
     }
     if (/^https:\/\/grok\.topopenai\.com(?:[/?#]|$)/i.test(item.url)) {
-      grokMenuItems.push({ ...navItem, badge: t('nav.freeBadge') })
+      if (item.pin_top) pinnedCustomMenuItems.push({ ...navItem, badge: item.badge?.trim() || t('nav.freeBadge') })
+      else grokMenuItems.push({ ...navItem, badge: t('nav.freeBadge') })
     } else if (isChatGPTMenuItem(item)) {
-      chatGPTMenuItems.push({ ...navItem, badge: t('nav.freeBadge') })
+      if (item.pin_top) pinnedCustomMenuItems.push({ ...navItem, badge: item.badge?.trim() || t('nav.freeBadge') })
+      else chatGPTMenuItems.push({ ...navItem, badge: t('nav.freeBadge') })
+    } else if (item.pin_top) {
+      pinnedCustomMenuItems.push(navItem)
     } else {
       otherCustomMenuItems.push(navItem)
     }
   }
+  items.push(...pinnedCustomMenuItems)
   if (withDashboard) {
     items.push({ path: '/dashboard', label: t('nav.dashboard'), icon: DashboardIcon })
   }
@@ -993,33 +1000,31 @@ const adminNavItems = computed((): NavItem[] => {
 
   const visible = filterSmartOpsSidebar(applyFeatureFlags(baseItems), adminSettingsStore.smartOpsHiddenMenuItems)
 
+  const pinnedAdminCustomItems: NavItem[] = []
+  const otherAdminCustomItems: NavItem[] = []
+  for (const cm of customMenuItemsForAdmin.value) {
+    const navItem: NavItem = {
+      path: `/custom/${cm.id}`,
+      label: getCustomMenuLabel(cm, locale.value),
+      icon: null,
+      iconSvg: cm.icon_svg,
+      badge: cm.badge?.trim() || undefined,
+    }
+    if (cm.pin_top) pinnedAdminCustomItems.push(navItem)
+    else otherAdminCustomItems.push(navItem)
+  }
+
   // 简单模式下，在系统设置前插入 API密钥
   if (authStore.isSimpleMode) {
     const filtered = visible.filter(item => !item.hideInSimpleMode)
     filtered.push({ path: '/keys', label: t('nav.apiKeys'), icon: KeyIcon })
     if (flagMCP()) filtered.push({ path: '/settings/mcp', label: t('mcp.title'), icon: MCPIcon })
     filtered.push({ path: '/admin/settings', label: t('nav.settings'), icon: CogIcon })
-    for (const cm of customMenuItemsForAdmin.value) {
-      filtered.push({
-        path: `/custom/${cm.id}`,
-        label: getCustomMenuLabel(cm, locale.value),
-        icon: null,
-        iconSvg: cm.icon_svg,
-      })
-    }
-    return filtered
+    return [...pinnedAdminCustomItems, ...filtered, ...otherAdminCustomItems]
   }
 
   visible.push({ path: '/admin/settings', label: t('nav.settings'), icon: CogIcon })
-  for (const cm of customMenuItemsForAdmin.value) {
-    visible.push({
-      path: `/custom/${cm.id}`,
-      label: getCustomMenuLabel(cm, locale.value),
-      icon: null,
-      iconSvg: cm.icon_svg,
-    })
-  }
-  return visible
+  return [...pinnedAdminCustomItems, ...visible, ...otherAdminCustomItems]
 })
 
 // Use exactly the visible navigation, including the personal section only when shown.

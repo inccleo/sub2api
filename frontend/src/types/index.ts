@@ -200,6 +200,8 @@ export interface CustomMenuItem {
   hide_open_button?: boolean
   visibility: 'user' | 'admin'
   sort_order: number
+  badge?: string
+  pin_top?: boolean
 }
 
 export interface CustomEndpoint {

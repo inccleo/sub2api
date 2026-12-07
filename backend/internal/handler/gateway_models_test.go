@@ -1824,3 +1824,44 @@ func TestOAuthInitialSelectionMultiGroupCatalogUnion(t *testing.T) {
 	require.Len(t, models.Data, 1)
 	require.Equal(t, "gpt-6.1-sol", models.Data[0].ID)
 }
+
+func TestGatewayModels_OpenCodeAccountBacksDeepSeekGroup(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	const groupID int64 = 8890
+	h := newGatewayModelsHandlerForTest(&gatewayModelsAccountRepoStub{
+		byGroup: map[int64][]service.Account{
+			groupID: {
+				{
+					ID:       1,
+					Platform: service.PlatformOpenCodeGo,
+					Credentials: map[string]any{"model_mapping": map[string]any{
+						"deepseek-v4-flash": "deepseek-v4-flash",
+						"deepseek-v4-pro":   "deepseek-v4-pro",
+						"grok-4.7":          "grok-4.7",
+					}},
+				},
+			},
+		},
+	})
+	group := &service.Group{
+		ID:       groupID,
+		Platform: service.PlatformDeepseek,
+		ModelAllowlist: service.GroupModelAllowlist{
+			Enabled: true,
+			Models:  []string{"deepseek-*"},
+		},
+	}
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	c.Set(string(middleware2.ContextKeyAPIKey), &service.APIKey{Group: group})
+
+	h.Models(c)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var models gatewayModelsResponseForTest
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &models))
+	ids := modelIDsForTest(models.Data)
+	require.ElementsMatch(t, []string{"deepseek-v4-flash", "deepseek-v4-pro"}, ids)
+	require.NotContains(t, ids, "grok-4.7")
+}

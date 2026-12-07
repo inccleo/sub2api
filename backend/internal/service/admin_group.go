@@ -111,17 +111,21 @@ func (s *adminServiceImpl) GetGroupModelsListCandidates(ctx context.Context, id 
 	for _, model := range candidates {
 		seen[model] = struct{}{}
 	}
-	for _, acc := range accounts {
+	for i := range accounts {
+		acc := &accounts[i]
 		if platform == PlatformComposite {
 			if !isConcreteRequestPlatform(acc.Platform) {
 				continue
 			}
-		} else if acc.Platform != platform {
+		} else if !listingAccountServesPlatform(acc, platform) {
 			continue
 		}
 		for model := range acc.GetModelMapping() {
 			model = strings.TrimSpace(model)
 			if model == "" {
+				continue
+			}
+			if platform != PlatformComposite && !listingModelVisibleForPlatform(acc, platform, model) {
 				continue
 			}
 			if _, ok := seen[model]; ok {

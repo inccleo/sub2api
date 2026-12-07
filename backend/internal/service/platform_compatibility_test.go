@@ -60,3 +60,66 @@ func TestOpenAIEligibilityAllowsOpenCodeOnDeepSeekOnly(t *testing.T) {
 			context.Background(), &deepseek, &groupID, PlatformOpenCodeGo, "", false, ""),
 	)
 }
+
+func TestListingVisibilityAllowsOpenCodeDeepSeekModelsOnly(t *testing.T) {
+	t.Parallel()
+
+	account := &Account{Platform: PlatformOpenCodeGo}
+	require.True(t, listingAccountServesPlatform(account, PlatformDeepseek))
+	require.True(t, listingModelVisibleForPlatform(account, PlatformDeepseek, "deepseek-v4-flash"))
+	require.True(t, listingModelVisibleForPlatform(account, PlatformDeepseek, "deepseek/deepseek-v4-pro"))
+	require.False(t, listingModelVisibleForPlatform(account, PlatformDeepseek, "grok-4.7"))
+	require.False(t, listingModelVisibleForPlatform(account, PlatformDeepseek, "glm-5.3"))
+
+	deepseek := &Account{Platform: PlatformDeepseek}
+	require.False(t, listingAccountServesPlatform(deepseek, PlatformOpenCodeGo))
+}
+
+func TestGetAvailableModels_OpenCodeAccountBacksDeepSeekGroup(t *testing.T) {
+	t.Parallel()
+
+	groupID := int64(21)
+	account := Account{
+		ID:       1,
+		Platform: PlatformOpenCodeGo,
+		AccountGroups: []AccountGroup{
+			{GroupID: groupID},
+		},
+		Credentials: map[string]any{"model_mapping": map[string]any{
+			"deepseek-v4-pro":              "deepseek-v4-pro",
+			"deepseek-v4-flash":            "deepseek-v4-flash",
+			"deepseek-v4-flash-vision-exp": "deepseek-v4-flash-vision-exp",
+			"grok-4.7":                     "grok-4.7",
+			"glm-5.3":                      "glm-5.3",
+		}},
+	}
+	repo := &modelsListAccountRepoStub{byGroup: map[int64][]Account{groupID: {account}}}
+	svc := &GatewayService{accountRepo: repo}
+
+	models := svc.GetAvailableModels(context.Background(), &groupID, PlatformDeepseek)
+	require.ElementsMatch(t, []string{
+		"deepseek-v4-pro",
+		"deepseek-v4-flash",
+		"deepseek-v4-flash-vision-exp",
+	}, models)
+}
+
+func TestGetAvailableModels_OpenCodeDeepSeekDefaultsWithoutMapping(t *testing.T) {
+	t.Parallel()
+
+	groupID := int64(22)
+	account := Account{
+		ID:            2,
+		Platform:      PlatformOpenCodeGo,
+		AccountGroups: []AccountGroup{{GroupID: groupID}},
+	}
+	repo := &modelsListAccountRepoStub{byGroup: map[int64][]Account{groupID: {account}}}
+	svc := &GatewayService{accountRepo: repo}
+
+	models := svc.GetAvailableModels(context.Background(), &groupID, PlatformDeepseek)
+	require.ElementsMatch(t, []string{
+		"deepseek-v4-pro",
+		"deepseek-v4-flash",
+		"deepseek-v4-flash-vision-exp",
+	}, models)
+}

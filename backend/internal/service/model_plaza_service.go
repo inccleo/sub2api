@@ -268,7 +268,7 @@ func (s *ModelPlazaService) accountModels(ctx context.Context, g *Group) ([]Supp
 	for i := range accounts {
 		platform := accounts[i].Platform
 		if g.Platform != PlatformComposite {
-			if platform != g.Platform && !mixedListingAccountAllowed(g.Platform, &accounts[i]) {
+			if !listingAccountServesPlatform(&accounts[i], g.Platform) {
 				continue
 			}
 			platform = g.Platform
@@ -294,7 +294,7 @@ func (s *ModelPlazaService) accountModels(ctx context.Context, g *Group) ([]Supp
 			// 不能把空枚举或平台默认值当成账号分组限制的豁免。
 			for i := range accounts {
 				account := &accounts[i]
-				if account.Platform != platform && (!mixedListingAccountAllowed(platform, account) || !mixedListingModelAllowed(platform, id)) {
+				if !listingModelVisibleForPlatform(account, platform, id) {
 					continue
 				}
 				if account.IsModelSupportedInGroup(&g.ID, id) {

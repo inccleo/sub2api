@@ -37,3 +37,34 @@ func accountServesRequestPlatform(accountPlatform, requestPlatform string) bool 
 	}
 	return accountPlatform == PlatformOpenCodeGo && requestPlatform == PlatformDeepseek
 }
+
+// listingAccountServesPlatform reports whether an account may contribute models
+// to a listing for the given group/request platform. Besides request-serving
+// compatibility it also honours mixed scheduling (antigravity accounts backing
+// Gemini groups).
+func listingAccountServesPlatform(account *Account, platform string) bool {
+	if account == nil {
+		return false
+	}
+	if platform == "" {
+		return true
+	}
+	return accountServesRequestPlatform(account.Platform, platform) || mixedListingAccountAllowed(platform, account)
+}
+
+// listingModelVisibleForPlatform limits what a cross-platform account may
+// advertise on the group's platform. OpenCode re-exports DeepSeek under the same
+// catalog IDs, so only DeepSeek-family IDs belong on a DeepSeek group.
+func listingModelVisibleForPlatform(account *Account, platform, model string) bool {
+	if account == nil {
+		return false
+	}
+	if platform == "" || account.Platform == platform {
+		return true
+	}
+	if account.Platform == PlatformOpenCodeGo && platform == PlatformDeepseek {
+		detected, ok := DetectModelPlatform(model)
+		return ok && detected == PlatformDeepseek
+	}
+	return mixedListingModelAllowed(platform, model)
+}

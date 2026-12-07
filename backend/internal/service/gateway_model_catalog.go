@@ -136,9 +136,9 @@ func (s *GatewayService) GetGroupModelCatalog(ctx context.Context, groupID int64
 			seen[model] = struct{}{}
 		}
 		var visible []Account
-		for _, account := range accounts {
-			if account.Platform == concrete || mixedListingAccountAllowed(concrete, &account) {
-				visible = append(visible, account)
+		for i := range accounts {
+			if listingAccountServesPlatform(&accounts[i], concrete) {
+				visible = append(visible, accounts[i])
 			}
 		}
 		if len(visible) == 0 {
@@ -149,8 +149,9 @@ func (s *GatewayService) GetGroupModelCatalog(ctx context.Context, groupID int64
 			// Defaults are a source only for an actual account that can expose
 			// the model; group restrictions remain authoritative even when empty.
 			for _, model := range DefaultModelIDsForPlatform(concrete) {
-				for _, account := range visible {
-					if account.Platform != concrete && !mixedListingModelAllowed(concrete, model) {
+				for i := range visible {
+					account := &visible[i]
+					if !listingModelVisibleForPlatform(account, concrete, model) {
 						continue
 					}
 					if account.IsModelAllowedInGroup(&groupID, model) && account.IsModelSupported(model) {
@@ -164,8 +165,9 @@ func (s *GatewayService) GetGroupModelCatalog(ctx context.Context, groupID int64
 			models = filterRetiredOpenAIModelIDs(visible, models)
 		}
 		for _, model := range models {
-			for _, account := range visible {
-				if account.Platform != concrete && !mixedListingModelAllowed(concrete, model) {
+			for i := range visible {
+				account := &visible[i]
+				if !listingModelVisibleForPlatform(account, concrete, model) {
 					continue
 				}
 				if account.IsModelAllowedInGroup(&groupID, model) && account.IsModelSupported(model) {

@@ -1629,9 +1629,9 @@ func availableModelsFromAccounts(accounts []Account, groupID *int64, platform st
 	// stays in sync with what the request path can actually serve.
 	if platform != "" {
 		filtered := make([]Account, 0)
-		for _, acc := range accounts {
-			if acc.Platform == platform || mixedListingAccountAllowed(platform, &acc) {
-				filtered = append(filtered, acc)
+		for i := range accounts {
+			if listingAccountServesPlatform(&accounts[i], platform) {
+				filtered = append(filtered, accounts[i])
 			}
 		}
 		accounts = filtered
@@ -1656,10 +1656,11 @@ func availableModelsFromAccounts(accounts []Account, groupID *int64, platform st
 			if acc.hasOAuthInitialModelSelection() && !acc.IsModelSupported(model) {
 				continue
 			}
-			// Accounts pulled in through mixed scheduling only contribute the
-			// models that belong to the listing platform (e.g. an antigravity
-			// account's claude-* mappings must not surface on a gemini group).
-			if platform != "" && acc.Platform != platform && !mixedListingModelAllowed(platform, model) {
+			// Cross-platform accounts only contribute models that belong to the
+			// listing platform (e.g. an antigravity account's claude-* mappings
+			// must not surface on a gemini group, and an OpenCode account's
+			// non-DeepSeek models must not surface on a DeepSeek group).
+			if !listingModelVisibleForPlatform(&acc, platform, model) {
 				continue
 			}
 			// 账号在本分组里被限制了可用模型时，只公布允许的那部分。
@@ -1672,7 +1673,7 @@ func availableModelsFromAccounts(accounts []Account, groupID *int64, platform st
 		// 没有映射的账号默认支持全部模型；在本分组被限制时改为公布限制清单里的具体模型名。
 		if len(mapping) == 0 && !acc.hasOAuthInitialModelSelection() {
 			for _, model := range groupAllowedConcreteModels(&acc, groupID) {
-				if platform != "" && acc.Platform != platform && !mixedListingModelAllowed(platform, model) {
+				if !listingModelVisibleForPlatform(&acc, platform, model) {
 					continue
 				}
 				modelSet[model] = struct{}{}
@@ -1689,9 +1690,31 @@ func availableModelsFromAccounts(accounts []Account, groupID *int64, platform st
 				continue
 			}
 			for _, model := range DefaultModelIDsForPlatform(acc.Platform) {
-				if (platform == "" || acc.Platform == platform || mixedListingModelAllowed(platform, model)) && acc.IsModelSupported(model) && acc.IsModelAllowedInGroup(groupID, model) {
+				if listingModelVisibleForPlatform(&acc, platform, model) && acc.IsModelSupported(model) && acc.IsModelAllowedInGroup(groupID, model) {
 					modelSet[model] = struct{}{}
 				}
+			}
+		}
+	}
+
+	// A compatible account without a mapping still exposes the subset of its
+	// default catalog that belongs to the group platform (e.g. an OpenCode
+	// account on a DeepSeek group advertises the DeepSeek model family).
+	if !hasAnyMapping && platform != "" {
+		for i := range accounts {
+			acc := &accounts[i]
+			if acc.Platform == platform || acc.hasOAuthInitialModelSelection() || len(acc.GetModelMapping()) > 0 {
+				continue
+			}
+			if !listingAccountServesPlatform(acc, platform) {
+				continue
+			}
+			for _, model := range DefaultModelIDsForPlatform(acc.Platform) {
+				if !listingModelVisibleForPlatform(acc, platform, model) || !acc.IsModelSupported(model) || !acc.IsModelAllowedInGroup(groupID, model) {
+					continue
+				}
+				modelSet[model] = struct{}{}
+				hasAnyMapping = true
 			}
 		}
 	}

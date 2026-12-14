@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"html"
 	"net/http"
 	"strings"
@@ -146,6 +147,26 @@ func (h *SettingHandler) GetPublicSettings(c *gin.Context) {
 		ThemeFont:                             settings.SiteTheme.Font,
 		ThemeDefaultMode:                      settings.SiteTheme.DefaultMode,
 	})
+}
+
+// GetPublicAsset serves a configured public image (site logo / support QR code)
+// at a cacheable URL so the injected HTML does not embed large base64 blobs.
+// GET /api/v1/settings/assets/:name
+func (h *SettingHandler) GetPublicAsset(c *gin.Context) {
+	asset, err := h.settingService.GetPublicImageAsset(c.Request.Context(), c.Param("name"))
+	if err != nil {
+		if errors.Is(err, service.ErrPublicAssetNotFound) {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		response.ErrorFrom(c, err)
+		return
+	}
+
+	c.Header("Cache-Control", "public, max-age=31536000, immutable")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Content-Security-Policy", "default-src 'none'; sandbox")
+	c.Data(http.StatusOK, asset.ContentType, asset.Data)
 }
 
 // UnsubscribeNotificationEmail handles optional notification email opt-outs.

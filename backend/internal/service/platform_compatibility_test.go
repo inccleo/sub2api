@@ -75,6 +75,56 @@ func TestListingVisibilityAllowsOpenCodeDeepSeekModelsOnly(t *testing.T) {
 	require.False(t, listingAccountServesPlatform(deepseek, PlatformOpenCodeGo))
 }
 
+func TestOpenCodeDeepSeekSchedulingAndDiagnosisRespectCompositeScope(t *testing.T) {
+	t.Parallel()
+
+	groupID := int64(23)
+	const model = "deepseek-v4-pro"
+	account := compositePoolTestAccount(30, PlatformOpenCodeGo, groupID, 0, map[string]any{model: model})
+	service := &OpenAIGatewayService{accountRepo: schedulerTestOpenAIAccountRepo{accounts: []Account{account}}}
+	ctx := context.Background()
+	pool := WithCompositeCandidatePlatforms(ctx, []string{PlatformDeepseek, PlatformOpenCodeGo})
+	for _, scenario := range []struct {
+		name    string
+		ctx     context.Context
+		allowed bool
+	}{
+		{"ordinary group", ctx, true},
+		{"explicit pool member", pool, true},
+		{"outside pool", WithCompositeCandidatePlatforms(ctx, []string{PlatformDeepseek}), false},
+		{"denied member", WithCompositePoolDeniedPlatforms(pool, []string{PlatformOpenCodeGo}), false},
+		{"pinned target", WithResolvedTargetPlatform(pool, PlatformDeepseek), false},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			require.Equal(t, scenario.allowed, openAISchedulingPlatformMatchesAccount(scenario.ctx, &account, PlatformDeepseek))
+			accounts, err := service.listSchedulableAccounts(scenario.ctx, &groupID, PlatformDeepseek)
+			require.NoError(t, err)
+			if scenario.allowed {
+				require.Len(t, accounts, 1)
+				require.Equal(t, account.ID, accounts[0].ID)
+			} else {
+				require.Empty(t, accounts)
+			}
+			diagnosis := service.DiagnoseModelAvailabilityForPlatform(scenario.ctx, &groupID, model, PlatformDeepseek)
+			require.Equal(t, scenario.allowed, diagnosis.HasModelSupport)
+		})
+	}
+}
+
+func TestPlazaOpenCodeDeepSeekChannelModels(t *testing.T) {
+	t.Parallel()
+
+	group := &Group{ID: 24, Platform: PlatformDeepseek}
+	accounts := []Account{compositePoolTestAccount(31, PlatformOpenCodeGo, group.ID, 0, map[string]any{
+		"deepseek-v4-pro": "deepseek-v4-pro",
+		"grok-4.7":        "grok-4.7",
+	})}
+	channel := &Channel{ModelMapping: map[string]map[string]string{PlatformDeepseek: {"alias": "deepseek-v4-pro"}}}
+	require.True(t, plazaChannelModelAllowed(accounts, group, channel, SupportedModel{Platform: PlatformDeepseek, Name: "alias"}))
+	require.False(t, plazaChannelModelAllowed(accounts, group, channel, SupportedModel{Platform: PlatformDeepseek, Name: "grok-4.7"}))
+	require.False(t, plazaChannelModelAllowed(accounts, group, channel, SupportedModel{Platform: PlatformDeepseek, Name: "deepseek-v4-flash"}))
+}
+
 func TestGetAvailableModels_OpenCodeAccountBacksDeepSeekGroup(t *testing.T) {
 	t.Parallel()
 

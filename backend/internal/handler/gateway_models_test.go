@@ -530,7 +530,9 @@ func TestGatewayCodexModels_GeneratedManifestUsesFinalBodyETag(t *testing.T) {
 	second := httptest.NewRecorder()
 	secondContext, _ := gin.CreateTestContext(second)
 	secondContext.Request = httptest.NewRequest(http.MethodGet, "/models?client_version=0.147.0", nil)
-	secondContext.Request.Header.Set("If-None-Match", "W/"+etag)
+	// The generated ETag is weak; its strong form must still revalidate.
+	require.True(t, strings.HasPrefix(etag, "W/"))
+	secondContext.Request.Header.Set("If-None-Match", strings.TrimPrefix(etag, "W/"))
 	secondContext.Set(string(middleware2.ContextKeyAPIKey), &service.APIKey{Group: group})
 	h.CodexModels(secondContext)
 
@@ -1864,4 +1866,33 @@ func TestGatewayModels_OpenCodeAccountBacksDeepSeekGroup(t *testing.T) {
 	ids := modelIDsForTest(models.Data)
 	require.ElementsMatch(t, []string{"deepseek-v4-flash", "deepseek-v4-pro"}, ids)
 	require.NotContains(t, ids, "grok-4.7")
+}
+
+func TestNativeCNModelsListDoesNotInventFallbackModels(t *testing.T) {
+	for _, platform := range []string{service.PlatformMiMo, service.PlatformDoubao, service.PlatformHunyuan} {
+		require.Empty(t, service.DefaultModelIDsForPlatform(platform))
+		for _, mapping := range []map[string]any{nil, {"Hy4": "Hy4"}} {
+			h := newGatewayModelsHandlerForTest(&gatewayModelsAccountRepoStub{byGroup: map[int64][]service.Account{
+				991: {{ID: 1, Platform: platform, Type: service.AccountTypeAPIKey, Credentials: map[string]any{"model_mapping": mapping}}},
+			}})
+			rec := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(rec)
+			ctx.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+			ctx.Set(string(middleware2.ContextKeyAPIKey), &service.APIKey{Group: &service.Group{ID: 991, Platform: platform}})
+			h.Models(ctx)
+			require.Equal(t, http.StatusOK, rec.Code)
+			var got struct {
+				Data []struct {
+					ID string `json:"id"`
+				} `json:"data"`
+			}
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+			if mapping == nil {
+				require.Empty(t, got.Data)
+			} else {
+				require.Len(t, got.Data, 1)
+				require.Equal(t, "Hy4", got.Data[0].ID)
+			}
+		}
+	}
 }

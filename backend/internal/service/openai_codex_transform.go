@@ -14,6 +14,7 @@ import (
 )
 
 var codexModelMap = map[string]string{
+	"gpt-6.3-astra":        "gpt-6.3-astra",
 	"gpt-6.2-sol":          "gpt-6.2-sol",
 	"gpt-6.2-astra":        "gpt-6.2-astra",
 	"gpt-6.1-terra":        "gpt-6.1-terra",
@@ -70,6 +71,7 @@ var codexVersionModelPrefixes = []struct {
 	target string
 }{
 	{prefix: "gpt-6.1-terra", target: "gpt-6.1-terra"},
+	{prefix: "gpt-6.3-astra", target: "gpt-6.3-astra"},
 	{prefix: "gpt-6.2-sol", target: "gpt-6.2-sol"},
 	{prefix: "gpt-6.2-astra", target: "gpt-6.2-astra"},
 	{prefix: "gpt-6.1-sol", target: "gpt-6.1-sol"},
@@ -481,6 +483,16 @@ func codexToolsContainFunctionName(rawTools any, name string) bool {
 	return false
 }
 
+// Responses also accepts messages with an omitted type. Roles only belong to
+// messages; another item carrying role metadata must never supply instructions.
+func codexInputMessageRole(item map[string]any) string {
+	if kind, present := item["type"]; present && kind != "message" {
+		return ""
+	}
+	role, _ := item["role"].(string)
+	return role
+}
+
 func normalizeCodexToolRoleMessages(input []any) ([]any, bool) {
 	if len(input) == 0 {
 		return input, false
@@ -494,8 +506,7 @@ func normalizeCodexToolRoleMessages(input []any) ([]any, bool) {
 			normalized = append(normalized, item)
 			continue
 		}
-		role, _ := m["role"].(string)
-		if strings.TrimSpace(role) != "tool" {
+		if strings.TrimSpace(codexInputMessageRole(m)) != "tool" {
 			normalized = append(normalized, item)
 			continue
 		}
@@ -1250,6 +1261,9 @@ func normalizeOpenAIResponsesImageOnlyModel(reqBody map[string]any) bool {
 
 func normalizeOpenAIModelForUpstream(account *Account, model string) string {
 	if account == nil || account.UsesOpenAICodexProtocol() {
+		if openai.GPT63ModelID(model) != "" {
+			return NormalizeOpenAICompatRequestedModel(model)
+		}
 		return normalizeCodexModel(model)
 	}
 	model = strings.TrimSpace(model)
@@ -1339,7 +1353,7 @@ func extractSystemMessagesFromInput(reqBody map[string]any, omitPromoted bool) b
 	modified := false
 	for _, item := range input {
 		m, ok := item.(map[string]any)
-		if !ok || m["role"] != "system" {
+		if !ok || codexInputMessageRole(m) != "system" {
 			filteredInput = append(filteredInput, item)
 			continue
 		}
@@ -1399,6 +1413,13 @@ func extractLosslessTextFromContent(content any) (string, bool) {
 			if !ok {
 				return "", false
 			}
+			// Cache breakpoints and other block metadata cannot be represented
+			// by an instructions string. Keep the original developer block.
+			for key := range m {
+				if key != "type" && key != "text" {
+					return "", false
+				}
+			}
 			_, _ = b.WriteString(text)
 		}
 		return b.String(), true
@@ -1418,8 +1439,7 @@ func extractPromptLikeInstructionsFromInput(reqBody map[string]any) string {
 		if !ok {
 			continue
 		}
-		role, _ := m["role"].(string)
-		switch role {
+		switch codexInputMessageRole(m) {
 		case "developer", "system":
 			if text := strings.TrimSpace(extractTextFromContent(m["content"])); text != "" {
 				texts = append(texts, text)
@@ -1733,6 +1753,10 @@ func filterCodexInputWithOptions(input []any, opts codexInputFilterOptions) []an
 		// neither reasoning nor tool calls, they flow through the generic path
 		// below (id stripped when !PreserveReferences, encrypted_content
 		// preserved either way), which is safe and needs no special-casing.
+		if isStandaloneResponseInputMap(m) {
+			filtered = append(filtered, item)
+			continue
+		}
 		if typ == "reasoning" {
 			newItem := make(map[string]any, len(m))
 			for key, value := range m {
@@ -1801,20 +1825,22 @@ func filterCodexInputWithOptions(input []any, opts codexInputFilterOptions) []an
 		}
 
 		if isCodexToolCallItemType(typ) {
-			callID, ok := m["call_id"].(string)
-			if !ok || strings.TrimSpace(callID) == "" {
-				if id, ok := m["id"].(string); ok && strings.TrimSpace(id) != "" {
-					callID = id
-					ensureCopy()
-					newItem["call_id"] = callID
+			if !isCodexExternalMessageOutputMap(m, typ) {
+				callID, ok := m["call_id"].(string)
+				if !ok || strings.TrimSpace(callID) == "" {
+					if id, ok := m["id"].(string); ok && strings.TrimSpace(id) != "" {
+						callID = id
+						ensureCopy()
+						newItem["call_id"] = callID
+					}
 				}
-			}
 
-			if callID != "" {
-				fixedCallID := fixCallIDPrefix(callID)
-				if fixedCallID != callID {
-					ensureCopy()
-					newItem["call_id"] = fixedCallID
+				if callID != "" {
+					fixedCallID := fixCallIDPrefix(callID)
+					if fixedCallID != callID {
+						ensureCopy()
+						newItem["call_id"] = fixedCallID
+					}
 				}
 			}
 		}
@@ -1861,6 +1887,24 @@ func filterCodexInputWithOptions(input []any, opts codexInputFilterOptions) []an
 		filtered = append(filtered, newItem)
 	}
 	return filtered
+}
+
+// isCodexExternalMessageOutputMap 识别 Codex ExternalMessage 形态的 standalone
+// function_call_output（无 call_id 或空白 call_id，且带有非空字符串 name）。
+// 这类项不是工具调用回执，不能把其 id 提升为 call_id，否则 OAuth 路径的孤儿清理会把它静默丢弃，
+// WSv2 路径也会因伪造出无对应 function_call 的 call_id 触发上游 400。
+func isCodexExternalMessageOutputMap(item map[string]any, typ string) bool {
+	if !strings.EqualFold(strings.TrimSpace(typ), "function_call_output") {
+		return false
+	}
+	if callIDVal, exists := item["call_id"]; exists {
+		callID, ok := callIDVal.(string)
+		if !ok || strings.TrimSpace(callID) != "" {
+			return false
+		}
+	}
+	name, ok := item["name"].(string)
+	return ok && strings.TrimSpace(name) != ""
 }
 
 func isCodexToolCallItemType(typ string) bool {

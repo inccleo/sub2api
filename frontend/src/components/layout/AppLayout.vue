@@ -1,12 +1,15 @@
 <template>
   <div
     class="bg-gray-50 dark:bg-dark-950"
-    :class="fillHeight
-      ? 'flex min-h-screen flex-col lg:h-dvh lg:min-h-0 lg:overflow-hidden'
-      : 'min-h-screen'"
+    :class="[
+      { 'customer-layout': !isAdmin },
+      fillHeight
+        ? 'flex min-h-screen flex-col lg:h-dvh lg:min-h-0 lg:overflow-hidden'
+        : 'min-h-screen',
+    ]"
   >
     <!-- Background Decoration -->
-    <div class="pointer-events-none fixed inset-0 bg-mesh-gradient"></div>
+    <div v-if="isAdmin" class="pointer-events-none fixed inset-0 bg-mesh-gradient"></div>
 
     <!-- Sidebar -->
     <AppSidebar />
@@ -18,7 +21,7 @@
         sidebarCollapsed ? 'lg:ml-[72px]' : 'lg:ml-64',
         fillHeight
           ? 'flex min-h-0 flex-1 flex-col lg:overflow-hidden'
-          : 'min-h-screen',
+          : 'app-content min-h-screen',
       ]"
     >
       <!-- Header -->
@@ -46,6 +49,8 @@
 
 <script setup lang="ts">
 import '@/styles/onboarding.css'
+import '@/styles/customer-mobile.css'
+import '@/styles/customer-workspace.css'
 import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores'

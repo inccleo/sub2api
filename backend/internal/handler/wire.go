@@ -158,12 +158,14 @@ func ProvideGatewayHandler(
 	settingService *service.SettingService,
 	coordinator *securityaudit.Coordinator,
 	geminiCachedContentService *service.GeminiCachedContentService,
+	openAIHandler *OpenAIGatewayHandler,
 ) *GatewayHandler {
 	h := NewGatewayHandler(gatewayService, openAIGatewayService, geminiCompatService, antigravityGatewayService,
 		userService, concurrencyService, billingCacheService, usageService, apiKeyService, usageRecordWorkerPool,
 		errorPassthroughService, contentModerationService, userMsgQueueService, cfg, settingService)
 	h.securityAuditCoordinator = coordinator
 	h.geminiCachedContentService = geminiCachedContentService
+	h.openAIHandler = openAIHandler
 	return h
 }
 
@@ -181,6 +183,7 @@ func ProvideOpenAIGatewayHandler(
 	cfg *config.Config,
 	coordinator *securityaudit.Coordinator,
 	compositeResolver *service.CompositeRouteResolver,
+	videoTasks service.VideoTaskRepository,
 ) *OpenAIGatewayHandler {
 	gatewayService.SetPluginManager(pluginManager)
 	h := NewOpenAIGatewayHandler(gatewayService, concurrencyService, billingCacheService, apiKeyService,
@@ -188,6 +191,7 @@ func ProvideOpenAIGatewayHandler(
 	h.compositeResolver = compositeResolver
 	h.securityAuditCoordinator = coordinator
 	h.grokMediaEligibilityProber = grokQuotaService
+	h.videoTasks = videoTasks
 	return h
 }
 
@@ -231,6 +235,16 @@ func ProvideAdminSettingHandler(settingService *service.SettingService, emailSer
 	return h
 }
 
+// ProvideUserHandler wires the read-only customer auto-credit view.
+func ProvideUserHandler(userService *service.UserService, authService *service.AuthService,
+	emailService *service.EmailService, emailCache service.EmailCache,
+	affiliateService *service.AffiliateService, quotas service.UserPlatformQuotaRepository,
+	autoCredit service.AutoCreditRepository) *UserHandler {
+	h := NewUserHandler(userService, authService, emailService, emailCache, affiliateService, quotas)
+	h.autoCredit = autoCredit
+	return h
+}
+
 // ProvideHandlers creates the Handlers struct
 func ProvideHandlers(
 	qqBotHandler *QQBotHandler,
@@ -242,6 +256,7 @@ func ProvideHandlers(
 	apiKeyHandler *APIKeyHandler,
 	usageHandler *UsageHandler,
 	usageRecordsHandler *UsageRecordsHandler,
+	videoTaskHandler *VideoTaskHandler,
 	redeemHandler *RedeemHandler,
 	dailyCheckinHandler *DailyCheckinHandler,
 	subscriptionHandler *SubscriptionHandler,
@@ -264,6 +279,8 @@ func ProvideHandlers(
 	asyncImageHandler *AsyncImageHandler,
 	imageWorkbenchHandler *ImageWorkbenchHandler,
 	batchImageHandler *BatchImageHandler,
+	teamHandler *TeamHandler,
+	subsiteHandler *SubsiteHandler,
 	_ *service.IdempotencyCoordinator,
 	_ *service.IdempotencyCleanupService,
 	_ *service.OpenAIQuotaAutoResetService,
@@ -278,6 +295,7 @@ func ProvideHandlers(
 		APIKey:           apiKeyHandler,
 		Usage:            usageHandler,
 		UsageRecords:     usageRecordsHandler,
+		VideoTask:        videoTaskHandler,
 		Redeem:           redeemHandler,
 		DailyCheckin:     dailyCheckinHandler,
 		Subscription:     subscriptionHandler,
@@ -300,20 +318,25 @@ func ProvideHandlers(
 		AsyncImage:       asyncImageHandler,
 		ImageWorkbench:   imageWorkbenchHandler,
 		BatchImage:       batchImageHandler,
+		Team:             teamHandler,
+		Subsite:          subsiteHandler,
 	}
 }
 
 // ProviderSet is the Wire provider set for all handlers
 var ProviderSet = wire.NewSet(
+	NewTeamHandler,
+	NewSubsiteHandler,
 	NewQQBotHandler,
 	// Top-level handlers
 	NewLotteryHandler,
 	NewAuthHandler,
 	NewDesktopAuthHandler,
-	NewUserHandler,
+	ProvideUserHandler,
 	NewMCPOAuthHandler,
 	NewAPIKeyHandler,
 	NewUsageHandler,
+	ProvideVideoTaskHandler,
 	ratelimit.NewRateLimiter,
 	NewUsageRecordsHandler,
 	NewRedeemHandler,

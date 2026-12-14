@@ -176,6 +176,28 @@ func TestGetOrCreateImageWorkbenchKeyReusesManagedKey(t *testing.T) {
 	require.Zero(t, createCalls)
 }
 
+func TestGetOrCreateImageWorkbenchKeySkipsSameNamedTeamKey(t *testing.T) {
+	groupID, teamID := int64(12), int64(9)
+	teamKey := APIKey{
+		ID:      41,
+		UserID:  7,
+		TeamID:  &teamID,
+		Key:     teamStoredKey("team-credential"),
+		Name:    ImageWorkbenchAPIKeyName,
+		GroupID: &groupID,
+		Status:  StatusActive,
+	}
+	repo := newImageWorkbenchAPIKeyRepoStub(teamKey)
+	svc := newImageWorkbenchAPIKeyService(repo, availableImageWorkbenchGroup(groupID))
+	managed, err := svc.GetOrCreateImageWorkbenchKey(context.Background(), 7)
+	require.NoError(t, err)
+	require.NotEqual(t, teamKey.ID, managed.ID)
+	require.Nil(t, managed.TeamID)
+	unchanged, err := repo.GetByID(context.Background(), teamKey.ID)
+	require.NoError(t, err)
+	require.Equal(t, teamKey, *unchanged)
+}
+
 func TestGetOrCreateImageWorkbenchKeyRenamesLegacyKeyBeforeCreatingManagedKey(t *testing.T) {
 	groupID := int64(12)
 	legacy := APIKey{

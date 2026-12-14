@@ -88,6 +88,20 @@ describe('AccountTableFilters', () => {
     wrapper.unmount()
   })
 
+  it('offers DeepSeek groups for OpenCode accounts without allowing the reverse', async () => {
+    const wrapper = mountFilters({ ...defaultFilters(), platform: 'opencode_go' })
+    const groupSelect = wrapper.findAllComponents(Select)[4]
+    await wrapper.setProps({ groups: [
+      { id: 42, name: 'OpenCode', platform: 'opencode_go' },
+      { id: 43, name: 'DeepSeek', platform: 'deepseek' },
+      { id: 44, name: 'Composite', platform: 'composite' }
+    ] as AdminGroup[] })
+    expect(groupSelect.props('options').map(option => option.value)).toEqual(['', 'ungrouped', '42', '43'])
+    await wrapper.setProps({ filters: { ...defaultFilters(), platform: 'deepseek' } })
+    expect(groupSelect.props('options').map(option => option.value)).toEqual(['', 'ungrouped', '43'])
+    wrapper.unmount()
+  })
+
   it('only offers groups for the selected platform, including after the catalog loads', async () => {
     const wrapper = mountFilters({ ...defaultFilters(), platform: 'openai' })
     const groupSelect = wrapper.findAllComponents(Select)[4]

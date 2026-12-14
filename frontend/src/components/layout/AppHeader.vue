@@ -53,6 +53,8 @@
           <span class="hidden sm:inline">{{ t('nav.modelPlaza') }}</span>
         </router-link>
 
+        <ThemePicker />
+
         <!-- Language Switcher -->
         <LocaleSwitcher />
 
@@ -272,6 +274,7 @@
 </template>
 
 <script setup lang="ts">
+import ThemePicker from './ThemePicker.vue'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'

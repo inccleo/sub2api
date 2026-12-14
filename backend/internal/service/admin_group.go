@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -304,6 +305,8 @@ func defaultModelsListCandidateIDs(platform string) []string {
 		return DefaultOpenCodeGoModelIDs()
 	case PlatformTypeSafe:
 		return []string{typesafe.JevLatestModel}
+	case PlatformOllamaCloud:
+		return DefaultOllamaCloudModelIDs()
 	case PlatformComposite:
 		return compositeDefaultModelsListCandidateIDs()
 	default:
@@ -374,6 +377,8 @@ func sanitizeGroupOpenAIFast(group *Group) {
 		if group != nil {
 			group.ForceOpenAIFast = false
 			group.ForceOpenAIUltrafast = false
+			group.ForceOpenAIUltrafastOAuthOnly = false
+			group.ForceOpenAIFastOAuthOnly = false
 			group.FreeOpenAIFast = false
 			group.FreeOpenAIUltrafast = false
 		}
@@ -639,6 +644,8 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		AllowLive:                       input.AllowLive,
 		ForceOpenAIFast:                 input.ForceOpenAIFast,
 		ForceOpenAIUltrafast:            input.ForceOpenAIUltrafast,
+		ForceOpenAIUltrafastOAuthOnly:   input.ForceOpenAIUltrafastOAuthOnly,
+		ForceOpenAIFastOAuthOnly:        input.ForceOpenAIFastOAuthOnly,
 		FreeOpenAIFast:                  input.FreeOpenAIFast,
 		FreeOpenAIUltrafast:             input.FreeOpenAIUltrafast,
 		RequireOAuthOnly:                input.RequireOAuthOnly,
@@ -1045,6 +1052,12 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	if input.ForceOpenAIUltrafast != nil {
 		group.ForceOpenAIUltrafast = *input.ForceOpenAIUltrafast
 	}
+	if input.ForceOpenAIUltrafastOAuthOnly != nil {
+		group.ForceOpenAIUltrafastOAuthOnly = *input.ForceOpenAIUltrafastOAuthOnly
+	}
+	if input.ForceOpenAIFastOAuthOnly != nil {
+		group.ForceOpenAIFastOAuthOnly = *input.ForceOpenAIFastOAuthOnly
+	}
 	if input.FreeOpenAIFast != nil {
 		group.FreeOpenAIFast = *input.FreeOpenAIFast
 	}
@@ -1224,7 +1237,10 @@ func normalizeGroupModelPricing(platform string, pricing []ChannelModelPricing) 
 			return nil, infraerrors.New(http.StatusBadRequest, "GROUP_MODEL_PRICING_MODELS_REQUIRED", "group model pricing entry requires at least one model")
 		}
 	}
-	if err := validatePricingEntries(out); err != nil {
+	if err := validatePricingModelPatterns(out, platform); err != nil {
+		return nil, err
+	}
+	if err := validatePricingEntryFields(out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -1454,9 +1470,23 @@ func (s *adminServiceImpl) AdminUpdateAPIKeySettings(ctx context.Context, keyID 
 	}
 
 	groupID := input.GroupID
-	fields := APIKeyUpdateFields{GroupID: groupID != nil, ModelMapping: input.ModelMapping != nil, ReasoningEffort: input.ReasoningEffort != nil, AllowLongContext: input.AllowLongContext != nil, ContextTokenLimit: input.ContextTokenLimit != nil, RateLimitUsage: input.ResetRateLimitUsage}
+	fields := APIKeyUpdateFields{
+		GroupID:           groupID != nil,
+		AllowedAccountIDs: input.AllowedAccountIDs != nil,
+		ModelMapping:      input.ModelMapping != nil,
+		ReasoningEffort:   input.ReasoningEffort != nil,
+		AllowLongContext:  input.AllowLongContext != nil,
+		ContextTokenLimit: input.ContextTokenLimit != nil,
+		RateLimitUsage:    input.ResetRateLimitUsage,
+	}
 	if fields.IsEmpty() {
 		return &AdminUpdateAPIKeyGroupIDResult{APIKey: apiKey}, nil
+	}
+	if input.AllowedAccountIDs != nil {
+		if err := s.validateNewAPIKeyAccounts(ctx, apiKey.AllowedAccountIDs, *input.AllowedAccountIDs); err != nil {
+			return nil, err
+		}
+		apiKey.AllowedAccountIDs = slices.Clone(*input.AllowedAccountIDs)
 	}
 	if input.ModelMapping != nil {
 		apiKey.ModelMapping = make(map[string]string, len(*input.ModelMapping))

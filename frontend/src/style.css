@@ -779,3 +779,12 @@
 
 .modal-fullscreen { width: 100vw !important; max-width: none !important; height: 100vh !important; max-height: none !important; border-radius: 0 !important; }
 .modal-fullscreen .modal-body { max-height: none !important; }
+
+/* Palette-independent semantics stay red/amber/green. Theme presets affect surfaces and accent. */
+.card { border-radius: var(--ui-card-radius, 1rem); }
+:where(.site-theme-alternate) .btn-primary { background-image: none; background-color: rgb(var(--c-primary-700, 32 72 173)); }
+:where(.site-theme-alternate) .btn-primary:hover { background-color: rgb(var(--c-primary-800, 33 63 136)); }
+.btn-primary:disabled { opacity: .5; }
+
+:where(button, a, input, select, textarea):focus-visible { outline: 2px solid rgb(var(--c-primary-700, 32 72 173)); outline-offset: 3px; }
+.dark :where(button, a, input, select, textarea):focus-visible { outline-color: rgb(var(--c-primary-400, 115 158 255)); }

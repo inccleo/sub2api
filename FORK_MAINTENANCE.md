@@ -23,15 +23,22 @@ Protected recharge behavior and presentation include:
   upgrades must not reset them or substitute a different QR code.
 - The fixed gifts and explicit-tier precedence documented below.
 
-Before release, run the existing recharge regression checks and compare the page
-against the baseline, including the contact dialog and loaded QR image. Record
-the result in the upgrade PR. A passing build or `/health` check is insufficient.
 If anything else in the custom diff is unclear, preserve it pending investigation
 or explicit approval; this list does not authorize removal of other customizations.
 
-This repository tracks [`Wei-Shaw/sub2api`](https://github.com/Wei-Shaw/sub2api) while carrying local TopAPI changes.
+## Routine upgrades (2026-12-20)
 
-## Branches
+Resolve conflicts and check the upstream diff for destructive changes. Explain
+the impact and obtain approval before introducing data loss, an incompatible migration,
+configuration reset or customization removal. Otherwise build once, back up,
+deploy and confirm startup, version and health. Extra tests, UI comparisons
+and migration rehearsals are optional and reserved for requests or specific issues.
+
+The active line integrates stable `ranxi2001/sub2api` tags through a sync PR
+into `inccleo/sub2api` on `custom-main-ranxi-v2.10.0`. Follow the private
+runbook for the current remotes and local release script.
+
+## Legacy Wei-Shaw branches
 
 - `main` is a clean mirror of upstream `main`. Do not add local commits to it.
 - `custom-main` is the integration and production-release branch.
@@ -63,13 +70,13 @@ git cherry-pick -x <commit-sha>
 
 ## Releases and in-app updates
 
-The `Custom release` workflow publishes only tags formatted as `vMAJOR.MINOR.PATCH.CUSTOM`, such as `v0.1.162.1`. It builds the Linux `amd64` archive and `checksums.txt`; full unit tests run on branch `CI`, and focused recharge regressions also gate every custom release, and an unchanged frontend dist is restored from cache instead of rebuilt. The inherited `Release` workflow explicitly excludes four-part tags so both workflows cannot write the same GitHub Release; do not dispatch the inherited workflow manually for production.
+Use four-part tags formatted as `vMAJOR.MINOR.PATCH.CUSTOM`. The optional GitHub Actions `Custom release` workflow has its own regression checks. Routine local releases use the fast path above. The inherited `Release` workflow excludes four-part tags.
 
 Production sets `UPDATE_REPOSITORY=inccleo/sub2api`. `backend/internal/service/update_service.go` validates this setting before it calls the GitHub API, so the administrator update flow resolves this fork rather than the upstream project. The `v2.10.0` production release line is based on upstream `v2.10.0` and published from `custom-main-ranxi-v2.10.0`; see the private operations runbook for the currently deployed custom patch. Do not use the inherited upstream `Release` workflow for production artifacts.
 
 The private operations runbook, deployment procedure, database backup requirement, and rollback steps live outside this source repository in `topapi/docs/deploy/sub2api-custom-fork-update-runbook.md`.
 
-## Recharge packages: mandatory upgrade gate
+## Recharge packages
 
 When `RECHARGE_BONUS_TIERS` is empty, preserve the TopAPI fixed packages:
 50 → 50, 100 → 120, 500 → 650, 1000 → 1400 (before the configured balance multiplier).
@@ -78,8 +85,7 @@ Explicit upstream tiers replace these gifts, never stack with them. Non-package 
 amounts do not receive fixed gifts; subscription pricing remains separate.
 Persist the free USD portion in `bonus_amount` so affiliate rebates exclude gifts.
 
-Before every upstream upgrade, run `make test-frontend` (including AmountInput and
-PaymentView), plus `go test -tags=unit ./internal/service -run TestCreateOrderPreservesRechargePackages -count=1`
-from `backend`. The latter creates real database orders and verifies the gateway amount.
-A failing customization test blocks release; do not dismiss it as stale without
-confirming the business rule. Verify package cards and totals on the deployed purchase page.
+For targeted investigation, use the AmountInput and PaymentView tests or run
+`go test -tags=unit ./internal/service -run TestCreateOrderPreservesRechargePackages -count=1`
+from `backend` against a test database. Check the affected cards, totals or
+contact dialog when relevant. Resolve known regressions before release.

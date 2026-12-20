@@ -16,5 +16,10 @@ customization regression tests to make an upgrade pass. Failed customization
 checks block release until fixed or the specific behavior change is approved.
 
 Keep this file and the customization requirements in `FORK_MAINTENANCE.md` in
-version control through every upstream sync. Verify the UI as well as the amounts;
-a successful build or health endpoint alone is insufficient.
+version control through every upstream sync.
+
+For routine upgrades (owner preference, 2026-12-20), resolve conflicts, preserve
+custom changes, check for destructive changes, build once, back up and deploy.
+Confirm startup, running version and health. Run additional tests or UI checks
+only on request or to investigate a specific issue. Explain any destructive
+change and obtain approval before merging or deploying it.

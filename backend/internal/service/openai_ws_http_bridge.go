@@ -19,6 +19,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/requesttiming"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 const (
@@ -306,6 +307,28 @@ type openAIWSToolCallReplayCollector struct {
 	disabled   bool
 	overflow   bool
 	finalItems []json.RawMessage
+	hasVideo   bool
+}
+
+func (c *openAIWSToolCallReplayCollector) videoReplayItem(item gjson.Result) gjson.Result {
+	// Video replay requires the entire output in order, including encrypted
+	// reasoning. A client read can omit execution in the response, but the
+	// replayed input must specify it. Only patch our copy of the item.
+	if isCodexVideoCallItemType(item.Get("type").String()) {
+		c.hasVideo = true
+		return normalizeVideoReplayItem(item)
+	}
+	return item
+}
+
+func normalizeVideoReplayItem(item gjson.Result) gjson.Result {
+	if item.Get("type").String() == "video_read_call" && item.Get("execution").Type == gjson.Null &&
+		item.Get("video_id").String() != "" && item.Get("file_id").String() == "" {
+		if raw, err := sjson.Set(item.Raw, "execution", "client"); err == nil {
+			return gjson.Parse(raw)
+		}
+	}
+	return item
 }
 
 func (c *openAIWSToolCallReplayCollector) AddEvent(eventType string, message []byte) {
@@ -317,6 +340,7 @@ func (c *openAIWSToolCallReplayCollector) AddEvent(eventType string, message []b
 		if output.IsArray() && len(output.Array()) > 0 {
 			c.finalItems = nil
 			output.ForEach(func(_, item gjson.Result) bool {
+				item = c.videoReplayItem(item)
 				if c.reserve != nil && !c.reserve(len(item.Raw)+responsesWSBridgeHistoryItemOverhead) {
 					c.overflow = true
 					return false
@@ -332,8 +356,9 @@ func (c *openAIWSToolCallReplayCollector) AddEvent(eventType string, message []b
 		}
 	}
 	forEachOpenAIWSReplayOutputItem(eventType, message, func(item gjson.Result) bool {
+		item = c.videoReplayItem(item)
 		c.all.addItem(item)
-		if !c.all.overflow {
+		if !c.hasVideo && !c.all.overflow {
 			c.addItem(item)
 		}
 		c.overflow = c.overflow || c.all.overflow
@@ -362,6 +387,9 @@ func forEachOpenAIWSReplayOutputItem(eventType string, message []byte, add func(
 
 // Items and AllItems return independent slice headers with immutable item bytes.
 func (c *openAIWSToolCallReplayCollector) Items() []json.RawMessage {
+	if c.hasVideo {
+		return c.AllItems()
+	}
 	return slices.Clone(c.items)
 }
 
@@ -649,6 +677,9 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 			body = liteBody
 		}
 	}
+	if body, err = compactOpenAIWSHTTPBridgeAdditionalToolsIDs(account, body); err != nil {
+		return nil, fmt.Errorf("normalize http bridge additional_tools ids: %w", err)
+	}
 
 	// store=false cannot carry a provider-side response pointer over HTTP.
 	// The ingress has reconstructed this same bridge's history; retain an immutable
@@ -836,9 +867,14 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 			break
 		}
 
-		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, openAIWSHTTPBridgeErrorBodyLimitBytes))
+		respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, openAIWSHTTPBridgeErrorBodyLimitBytes))
 		_ = resp.Body.Close()
 		markOpenAICyberPolicyEvent(c, respBody, resp.StatusCode, nil)
+		if readErr == nil && len(respBody) < openAIWSHTTPBridgeErrorBodyLimitBytes {
+			if failure := s.observeMediaRejection(ctx, c, account, body, resp.StatusCode, resp.Header, respBody, turn == 1 && !strictSession && !preserveAgentHistory); failure != nil && failure.ShouldRetryNextAccount() {
+				return nil, failure
+			}
+		}
 		if resp.StatusCode == http.StatusBadRequest &&
 			extractUpstreamErrorCode(respBody) == openAIWSFallbackReasonInvalidEncryptedContent {
 			s.markOpenAIWSInvalidEncryptedContentLineageFromPayload(
@@ -1403,4 +1439,23 @@ func resolveGrokWSUpstreamModel(account *Account, body []byte, originalModel str
 func (s *OpenAIGatewayService) openAIWSHTTPBridgeThresholdBytes() int64 {
 	threshold, _ := s.openAIWSHTTPBridgeThreshold(nil)
 	return threshold
+}
+
+// compactOpenAIWSHTTPBridgeAdditionalToolsIDs gives a WebSocket frame that the
+// HTTP bridge forwards upstream over HTTP the same additional_tools id
+// compaction an OAuth HTTP request gets in
+// normalizeOpenAIResponsesCompatibilityBodyWithOptions. WebSocket frames keep
+// the client's ids; once bridged, the frame is an HTTP request again.
+func compactOpenAIWSHTTPBridgeAdditionalToolsIDs(account *Account, body []byte) ([]byte, error) {
+	if account == nil || !account.IsOpenAI() || !account.IsOpenAIOAuthLike() {
+		return body, nil
+	}
+	next, changed, err := normalizeCodexAdditionalToolsIDsBody(body)
+	if err != nil {
+		return body, err
+	}
+	if !changed {
+		return body, nil
+	}
+	return next, nil
 }

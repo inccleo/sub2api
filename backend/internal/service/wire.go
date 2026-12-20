@@ -38,12 +38,17 @@ type BuildInfo struct {
 }
 
 // ProvidePricingService creates and initializes PricingService
-func ProvidePricingService(cfg *config.Config, remoteClient PricingRemoteClient) (*PricingService, error) {
+func ProvidePricingService(cfg *config.Config, remoteClient PricingRemoteClient, db *sql.DB) (*PricingService, error) {
 	svc := NewPricingService(cfg, remoteClient)
+	svc.catalog.db = db
+	if err := svc.refreshPriceCatalog(context.Background()); err != nil {
+		return nil, err
+	}
 	if err := svc.Initialize(); err != nil {
 		// Pricing service initialization failure should not block startup, use fallback prices
 		println("[Service] Warning: Pricing service initialization failed:", err.Error())
 	}
+	svc.startPriceCatalogWorker()
 	return svc, nil
 }
 
@@ -1031,11 +1036,12 @@ func ProvideAPIKeyServiceWithGroupProtection(
 	cache APIKeyCache, cfg *config.Config, billingCacheService *BillingCacheService,
 	concurrencyService *ConcurrencyService, authority RegionalAuthAuthority,
 	autoCredit AutoCreditRepository, protection *GroupAntiDistillationService, settings SettingRepository,
-	teams *TeamService, sites *SubsiteService,
+	teams *TeamService, sites *SubsiteService, db *sql.DB,
 ) (*APIKeyService, error) {
 	svc, err := ProvideAPIKeyService(apiKeyRepo, userRepo, groupRepo, userSubRepo, userGroupRateRepo, cache, cfg, billingCacheService, concurrencyService, authority, autoCredit)
 	if err == nil {
 		svc.SetCollaboration(teams, sites)
+		svc.AppOAuth = NewAppOAuthService(db, svc)
 		svc.groupAntiDistillation = protection
 		svc.SetGroupPolicy(NewSettingService(settings, nil))
 	}
@@ -1068,8 +1074,9 @@ var ProviderSet = wire.NewSet(
 	NewLotteryService,
 	ProvideRedeemService,
 	NewDailyCheckinService,
+	NewCatfkService,
 	NewPromoService,
-	NewUsageService,
+	ProvideUsageService,
 	NewDashboardService,
 	ProvidePricingService,
 	NewBillingService,
@@ -1183,7 +1190,9 @@ var ProviderSet = wire.NewSet(
 	NewGroupCapacityService,
 	NewChannelService,
 	wire.Bind(new(ChannelCacheInvalidator), new(*ChannelService)),
+	ProvidePublicTransitService,
 	NewModelPricingResolver,
+	NewModelPlazaPerformanceService,
 	NewModelPlazaService,
 	ProvideContentModerationService,
 	NewAffiliateService,
@@ -1248,6 +1257,26 @@ func (r *durableUsageBillingLanes) DeferUsageBillingCache(ctx context.Context, k
 	return nil
 }
 
+// ProvidePublicTransitService wires the optional passive-monitor repository
+// without changing NewPublicTransitService's constructor contract.
+func ProvidePublicTransitService(
+	channelService *ChannelService,
+	monitorService *ChannelMonitorService,
+	settingService *SettingService,
+	paymentConfig *PaymentConfigService,
+	groupRepo GroupRepository,
+	usageRepo UsageLogRepository,
+	opsRepo OpsRepository,
+	monitorV2 *ChannelMonitorV2Service,
+) *PublicTransitService {
+	svc := NewPublicTransitService(channelService, monitorService, settingService, paymentConfig, groupRepo, usageRepo)
+	svc.SetChannelMonitorV2Service(monitorV2)
+	if passiveRepo, ok := any(opsRepo).(PublicTransitPassiveMonitorRepository); ok {
+		svc.SetPassiveMonitorRepository(passiveRepo)
+	}
+	return svc
+}
+
 // ProvideUserPlatformQuotaUsageFlusher 创建并启动 UserPlatformQuotaUsageFlusher。
 func ProvideUserPlatformQuotaUsageFlusher(cfg *config.Config, cache BillingCache, quotaRepo UserPlatformQuotaRepository, tw *TimingWheelService) *UserPlatformQuotaUsageFlusher {
 	svc := NewUserPlatformQuotaUsageFlusher(cfg, cache, quotaRepo, tw)
@@ -1277,8 +1306,9 @@ func ProvidePaymentService(entClient *dbent.Client, registry *payment.Registry, 
 }
 
 // ProvidePaymentOrderExpiryService creates and starts PaymentOrderExpiryService.
-func ProvidePaymentOrderExpiryService(paymentSvc *PaymentService, lockCache LeaderLockCache, db *sql.DB, cfg *config.Config) *PaymentOrderExpiryService {
+func ProvidePaymentOrderExpiryService(paymentSvc *PaymentService, catfk *CatfkService, lockCache LeaderLockCache, db *sql.DB, cfg *config.Config) *PaymentOrderExpiryService {
 	svc := NewPaymentOrderExpiryService(paymentSvc, 60*time.Second)
+	svc.catfk = catfk
 	svc.SetLeaderLock(lockCache, db)
 	startBackgroundService(cfg, svc)
 	return svc
@@ -1415,5 +1445,28 @@ func ProvideGeminiMessagesCompatService(accountRepo AccountRepository, groupRepo
 	upstream HTTPUpstream, antigravity *AntigravityGatewayService, cfg *config.Config, openAI *OpenAIGatewayService) *GeminiMessagesCompatService {
 	s := NewGeminiMessagesCompatService(accountRepo, groupRepo, cache, snapshot, tokens, limits, upstream, antigravity, cfg)
 	s.upstreamBridge = openAI
+	return s
+}
+
+// ProvideUsageService uses the existing timing wheel so daily publication also
+// runs after a restart. Publication is serialized by the database across nodes.
+func ProvideUsageService(repo UsageLogRepository, users UserRepository, client *dbent.Client, invalidator APIKeyAuthCacheInvalidator, cfg *config.Config, wheel *TimingWheelService) *UsageService {
+	s := NewUsageService(repo, users, client, invalidator)
+	s.discountDisabled = cfg != nil && cfg.RunMode == config.RunModeSimple
+	if pub, ok := repo.(discountPublisher); ok && !s.discountDisabled && wheel != nil {
+		refresh := func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
+			defer cancel()
+			status, err := pub.DiscountStatus(ctx)
+			if err == nil && status.Enabled && (status.EndsAt == nil || !status.EndsAt.After(time.Now())) {
+				_, err = pub.PublishDiscount(ctx, nil)
+			}
+			if err != nil {
+				logger.LegacyPrintf("service.usage_discount", "daily publication check failed: %T", err)
+			}
+		}
+		wheel.Schedule("usage-discount-initial", time.Second, refresh)
+		wheel.ScheduleRecurring("usage-discount-daily", time.Minute, refresh)
+	}
 	return s
 }

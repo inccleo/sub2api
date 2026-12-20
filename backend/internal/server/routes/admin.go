@@ -41,6 +41,10 @@ func RegisterAdminRoutes(
 	admin.Use(h.Admin.Account.ScopedAdminKeyAccounts)
 	admin.Use(h.Admin.Account.InitialOAuthProxyGuard)
 	registerQQBotAdminRoutes(admin, h)
+	if h.Team != nil {
+		admin.GET("/users/:id/team-deposit-review", middleware.AdminOnly(), h.Team.PersonalTransferReview)
+		admin.POST("/users/:id/team-deposit-review", gin.HandlerFunc(stepUpAuth), middleware.AdminOnly(), h.Team.ChangePersonalTransferReview)
+	}
 	if h.Subsite != nil {
 		admin.GET("/collaboration/settings", h.Subsite.Settings)
 		admin.PUT("/collaboration/settings", gin.HandlerFunc(stepUpAuth), h.Subsite.SaveSettings)
@@ -539,6 +543,7 @@ func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAu
 		accounts.GET("/pelican-question", h.Admin.Account.PreparePelicanQuestion)
 		accounts.POST("/:id/pelican-test", h.Admin.Account.PelicanTest)
 		accounts.POST("/:id/modeltrace-test", h.Admin.Account.ModelTraceTest)
+		accounts.POST("/:id/persistent-probe", h.Admin.Account.PersistentProbe)
 		accounts.POST("/:id/state-probe", h.Admin.Account.StateProbe)
 		accounts.POST("/:id/recover-state", h.Admin.Account.RecoverState)
 		accounts.POST("/:id/refresh", h.Admin.Account.Refresh)
@@ -897,6 +902,7 @@ func registerSystemRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		system.POST("/load-balancer/refresh", h.Admin.System.LoadBalancerRefresh)
 		system.POST("/load-balancer/tasks", h.Admin.System.LoadBalancerAction)
 		system.POST("/load-balancer/tasks/:id/cancel", h.Admin.System.LoadBalancerCancel)
+		system.POST("/load-balancer/tasks/:id/drain-decision", h.Admin.System.LoadBalancerDrainDecision)
 		system.POST("/load-balancer/tasks/:id/reconcile", h.Admin.System.LoadBalancerReconcile)
 		system.GET("/mihomo", h.Admin.System.GetMihomo)
 		system.POST("/mihomo", h.Admin.System.ManageMihomo)
@@ -940,6 +946,12 @@ func registerUsageRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	{
 		usage.GET("", h.Admin.Usage.List)
 		usage.GET("/stats", h.Admin.Usage.Stats)
+		usage.GET("/discount-preview", h.Admin.Usage.PreviewUsageDiscount)
+		usage.POST("/discount-preview", h.Admin.Usage.PreviewUsageDiscount)
+		usage.GET("/discount-status", h.Admin.Usage.DiscountStatus)
+		usage.PUT("/discount-status", h.Admin.Usage.DiscountStatus)
+		usage.GET("/discount-draft", h.Admin.Usage.DiscountDraft)
+		usage.PUT("/discount-draft", h.Admin.Usage.DiscountDraft)
 		usage.GET("/search-users", h.Admin.Usage.SearchUsers)
 		usage.GET("/search-api-keys", h.Admin.Usage.SearchAPIKeys)
 		usage.GET("/cleanup-tasks", h.Admin.Usage.ListCleanupTasks)
@@ -1133,6 +1145,12 @@ func registerChannelRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	admin.POST("/providers/:id/profit-charges/sync", h.Admin.Channel.SyncProviderProfitCharges)
 	admin.GET("/providers/:id/profit-charges/sync/:job", h.Admin.Channel.ProviderProfitSyncStatus)
 	admin.GET("/upstream-operations/snapshot", h.Admin.Channel.UpstreamOperations)
+	catalog := admin.Group("/price-catalog")
+	catalog.GET("", h.Admin.Channel.PriceCatalog)
+	catalog.PUT("/source", h.Admin.Channel.ConfigurePriceCatalog)
+	catalog.PUT("/model", h.Admin.Channel.EditPriceCatalog)
+	catalog.POST("/preview", h.Admin.Channel.CheckPriceCatalog)
+	catalog.POST("/apply", h.Admin.Channel.ApplyPriceCatalog)
 	channels := admin.Group("/channels")
 	{
 		channels.GET("", h.Admin.Channel.List)

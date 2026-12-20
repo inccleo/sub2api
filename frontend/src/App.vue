@@ -91,7 +91,7 @@ watch(
 function onVisibilityChange() {
   if (document.visibilityState === 'visible' && authStore.isAuthenticated) {
     void claimLotteryInvitation()
-    announcementStore.fetchAnnouncements()
+    announcementStore.fetchAnnouncements(false, 60_000)
     supportTicketStore.refresh()
   }
 }

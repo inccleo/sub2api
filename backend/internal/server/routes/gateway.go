@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/requesttiming"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler"
 	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/openaivideo"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/requestmodel"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -457,11 +459,13 @@ func RegisterGatewayRoutes(
 			h.Gateway.XSearch(c)
 		})
 
-		// DeepSeek 独立工具接口（DeepSeek 平台专属）：/v1/tools/* 与 /v1/files*。
+		// DeepSeek 工具专属；OpenAI 分组共用 Files 路由，存储和账号能力分离。
 		// 与既有路由无冲突（蓝图 §1 已核）；只挂 /v1 组，不加根路径别名。
 		deepseekToolsGate := func(handler gin.HandlerFunc) gin.HandlerFunc {
 			return func(c *gin.Context) {
-				if platform := getGroupPlatform(c); platform != service.PlatformDeepseek && platform != service.PlatformComposite {
+				platform := getGroupPlatform(c)
+				openAIFiles := platform == service.PlatformOpenAI && strings.HasPrefix(c.FullPath(), "/v1/files") && !service.IsDeepseekFilesAnthropicRequest(c)
+				if !openAIFiles && platform != service.PlatformDeepseek && platform != service.PlatformComposite {
 					service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
 					response := gin.H{"error": gin.H{"type": "not_found_error", "message": "DeepSeek tools API is not supported for this platform"}}
 					if strings.HasPrefix(c.FullPath(), "/v1/files") && service.IsDeepseekFilesAnthropicRequest(c) {
@@ -841,7 +845,8 @@ func compositeTargetPlatformMiddleware(resolver *service.CompositeRouteResolver,
 			c.Next()
 			return
 		}
-		if c.Request == nil || c.Request.Method == http.MethodGet {
+		if c.Request == nil || c.Request.Method == http.MethodGet || middleware.IsExplicitVideoUpload(c) ||
+			(c.Request.Method == http.MethodDelete && c.FullPath() == "/v1/files/:file_id" && strings.HasPrefix(c.Param("file_id"), "file-cvx-")) {
 			done()
 			c.Next()
 			return
@@ -945,6 +950,17 @@ func compositeTargetPlatformMiddleware(resolver *service.CompositeRouteResolver,
 					writeCompositeRouteAdmissionError(c, http.StatusBadRequest, fmt.Sprintf("Model %q has no OpenAI-compatible account in this composite group to support /responses/input_tokens", model))
 					return
 				}
+			}
+			// Only our reserved file namespace narrows an unbound mixed pool.
+			// Native Files, client video and user-defined functions stay untouched.
+			if decision.TargetPlatform == "" && len(decision.CandidatePlatforms) != 0 &&
+				(routePath == "/v1/responses" || routePath == "/responses" || routePath == "/backend-api/codex/responses") &&
+				openaivideo.HasBridgeFileReference(body) {
+				if !slices.Contains(decision.CandidatePlatforms, service.PlatformOpenAI) {
+					writeCompositeRouteAdmissionError(c, http.StatusBadRequest, fmt.Sprintf("Model %q has no OpenAI account in this composite group to support video_read", model))
+					return
+				}
+				decision.CandidatePlatforms = []string{service.PlatformOpenAI}
 			}
 			if decision.Matched {
 				c.Request = c.Request.WithContext(service.WithCompositeRouteDecision(c.Request.Context(), decision))

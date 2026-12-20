@@ -375,6 +375,19 @@ describe('PaymentView help text', () => {
     expect(contact).toBeDefined()
     await contact!.trigger('click')
     expect(wrapper.text()).toContain('payment.enterpriseDialogTitle')
+    expect(wrapper.get('[role="dialog"] img').attributes('src')).toBe('data:image/png;base64,qr')
+    expect(createOrder).not.toHaveBeenCalled()
+  })
+
+  it('keeps the contact entry and shows a hint when the enterprise QR is unset', async () => {
+    const wrapper = await mountHelp('')
+    const contact = wrapper.findAll('button').find(button => button.text() === 'payment.contactEnterprise')
+    expect(contact).toBeDefined()
+    showInfo.mockClear()
+    await contact!.trigger('click')
+    expect(showInfo).toHaveBeenCalledWith('payment.enterpriseContactHint')
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(createOrder).not.toHaveBeenCalled()
   })
 })
 

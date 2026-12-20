@@ -291,7 +291,7 @@ func TestGatewayCodexModels_NonOpenAIGroupsUseMappedModels(t *testing.T) {
 			platform:   service.PlatformAnthropic,
 			model:      "anthropic/claude-sonnet-4-6",
 			efforts:    []string{"low", "medium", "high", "max"},
-			modalities: []string{"text"},
+			modalities: []string{"text", "image"},
 		},
 	}
 
@@ -1866,6 +1866,24 @@ func TestGatewayModels_OpenCodeAccountBacksDeepSeekGroup(t *testing.T) {
 	ids := modelIDsForTest(models.Data)
 	require.ElementsMatch(t, []string{"deepseek-v4-flash", "deepseek-v4-pro"}, ids)
 	require.NotContains(t, ids, "grok-4.7")
+}
+
+func TestGatewayModelsRejectsInvalidApplicationPrincipal(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	var principal *service.AppPrincipal
+	for name, value := range map[string]any{"wrong_type": "app", "nil_principal": principal} {
+		t.Run(name, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(response)
+			c.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+			c.Set("oauth.principal", value)
+
+			(&GatewayHandler{}).multiGroupModels(c, nil)
+
+			require.Equal(t, http.StatusUnauthorized, response.Code)
+			require.Contains(t, response.Body.String(), "invalid_token")
+		})
+	}
 }
 
 func TestNativeCNModelsListDoesNotInventFallbackModels(t *testing.T) {

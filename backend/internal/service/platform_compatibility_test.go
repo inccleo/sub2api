@@ -119,10 +119,28 @@ func TestPlazaOpenCodeDeepSeekChannelModels(t *testing.T) {
 		"deepseek-v4-pro": "deepseek-v4-pro",
 		"grok-4.7":        "grok-4.7",
 	})}
-	channel := &Channel{ModelMapping: map[string]map[string]string{PlatformDeepseek: {"alias": "deepseek-v4-pro"}}}
-	require.True(t, plazaChannelModelAllowed(accounts, group, channel, SupportedModel{Platform: PlatformDeepseek, Name: "alias"}))
-	require.False(t, plazaChannelModelAllowed(accounts, group, channel, SupportedModel{Platform: PlatformDeepseek, Name: "grok-4.7"}))
-	require.False(t, plazaChannelModelAllowed(accounts, group, channel, SupportedModel{Platform: PlatformDeepseek, Name: "deepseek-v4-flash"}))
+	// Exercise the public alias and price lookup through the same catalog used by both plaza views.
+	price := 1e-6
+	channel := &Channel{
+		Status: StatusActive, RestrictModels: true, BillingModelSource: BillingModelSourceRequested,
+		ModelMapping: map[string]map[string]string{PlatformDeepseek: {"alias": "deepseek-v4-pro"}},
+		ModelPricing: []ChannelModelPricing{{
+			Platform: PlatformDeepseek, Models: []string{"alias", "grok-4.7", "deepseek-v4-flash"},
+			BillingMode: BillingModeToken, InputPrice: &price, OutputPrice: &price,
+		}},
+	}
+	svc := &ModelPlazaService{}
+	models := svc.pricedGroupModels(t.Context(), group, []*Channel{channel}, accounts, nil, make(plazaDefaultPrices))
+	require.Len(t, models, 1)
+	require.Equal(t, "alias", models[0].Name)
+	require.Equal(t, PlatformDeepseek, models[0].Platform)
+	require.Equal(t, price, *models[0].Pricing.InputPrice)
+
+	// Wildcard mappings must also be scoped to the group's model family.
+	wildcard := compositePoolTestAccount(32, PlatformOpenCodeGo, group.ID, 0, map[string]any{"deepseek-*": "deepseek-*", "grok-*": "grok-*"})
+	catalog := plazaAccountModels(group, []Account{wildcard}, nil)
+	require.True(t, catalog.allows(group, plazaModelKey{PlatformDeepseek, "deepseek-v4-pro"}))
+	require.False(t, catalog.allows(group, plazaModelKey{PlatformDeepseek, "grok-4.7"}))
 }
 
 func TestGetAvailableModels_OpenCodeAccountBacksDeepSeekGroup(t *testing.T) {

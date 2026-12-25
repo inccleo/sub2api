@@ -57,6 +57,12 @@
                 />
                 <NewFeatureBadge
                   v-if="tab.key === 'security'"
+                  :notice-id="NEW_FEATURE_NOTICES.emailCodeProtection"
+                  :user-id="authStore.user?.id"
+                  class="settings-tab-badge"
+                />
+                <NewFeatureBadge
+                  v-if="tab.key === 'security'"
                   :notice-id="NEW_FEATURE_NOTICES.qqConnectLogin"
                   :user-id="authStore.user?.id"
                   class="settings-tab-badge"
@@ -87,6 +93,24 @@
                 />
                 <NewFeatureBadge
                   v-if="tab.key === 'gateway'"
+                  :notice-id="NEW_FEATURE_NOTICES.betaPolicyAllowlists"
+                  :user-id="authStore.user?.id"
+                  class="settings-tab-badge"
+                />
+                <NewFeatureBadge
+                  v-if="tab.key === 'gateway'"
+                  :notice-id="NEW_FEATURE_NOTICES.openaiSameUserContinuation"
+                  :user-id="authStore.user?.id"
+                  class="settings-tab-badge"
+                />
+                <NewFeatureBadge
+                  v-if="tab.key === 'gateway'"
+                  :notice-id="NEW_FEATURE_NOTICES.openaiWebSocketIngress"
+                  :user-id="authStore.user?.id"
+                  class="settings-tab-badge"
+                />
+                <NewFeatureBadge
+                  v-if="tab.key === 'gateway'"
                   :notice-id="NEW_FEATURE_NOTICES.deepSeekSearch"
                   :user-id="authStore.user?.id"
                   class="settings-tab-badge"
@@ -106,6 +130,18 @@
                 <NewFeatureBadge
                   v-if="tab.key === 'gateway'"
                   :notice-id="NEW_FEATURE_NOTICES.balanceMergeSettlement"
+                  :user-id="authStore.user?.id"
+                  class="settings-tab-badge"
+                />
+                <NewFeatureBadge
+                  v-if="tab.key === 'payment'"
+                  :notice-id="NEW_FEATURE_NOTICES.wanfubaoPayment"
+                  :user-id="authStore.user?.id"
+                  class="settings-tab-badge"
+                />
+                <NewFeatureBadge
+                  v-if="tab.key === 'payment'"
+                  :notice-id="NEW_FEATURE_NOTICES.rechargeFeeWaiver"
                   :user-id="authStore.user?.id"
                   class="settings-tab-badge"
                 />
@@ -661,6 +697,19 @@
             <AccountPerformanceSettings />
           </div>
 
+          <div id="openai-websocket-ingress" class="card">
+            <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
+              <h2 id="settings-section-openai-websocket-ingress" tabindex="-1" class="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
+                {{ t("admin.settings.openaiWebSocketIngress.title") }}
+                <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.openaiWebSocketIngress" :user-id="authStore.user?.id" />
+              </h2>
+              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                {{ t("admin.settings.openaiWebSocketIngress.description") }}
+              </p>
+            </div>
+            <OpenAIWebSocketIngressSettings />
+          </div>
+
           <!-- OpenAI Response Header Timeout -->
           <div class="card">
             <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
@@ -957,11 +1006,17 @@
                 {{ t("common.loading") }}
               </div>
 
+              <div v-else-if="betaPolicyLoadFailed" role="alert" class="text-sm text-red-600">
+                {{ t("admin.settings.betaPolicy.loadFailed") }}
+                <button type="button" data-testid="retry-beta-policy" class="underline" @click="loadBetaPolicySettings">
+                  {{ t("common.retry") }}
+                </button>
+              </div>
               <template v-else>
                 <!-- Rule Cards -->
                 <div
-                  v-for="rule in betaPolicyForm.rules"
-                  :key="rule.beta_token"
+                  v-for="(rule, index) in betaPolicyForm.rules"
+                  :key="rule.beta_token + ':' + index"
                   class="rounded-lg border border-gray-200 p-4 dark:border-dark-600"
                 >
                   <div class="mb-3 flex items-center gap-2">
@@ -1026,6 +1081,31 @@
                       {{ t("admin.settings.betaPolicy.errorMessageHint") }}
                     </p>
                   </div>
+
+                  <section class="mt-4 space-y-2 rounded-lg bg-gray-50 p-3 dark:bg-dark-800">
+                    <h3 class="flex items-center gap-2 text-sm font-medium text-gray-800 dark:text-gray-100">
+                      {{ t("admin.settings.betaPolicy.allowlist") }}
+                      <NewFeatureBadge
+                        :notice-id="NEW_FEATURE_NOTICES.betaPolicyAllowlists"
+                        :user-id="authStore.user?.id"
+                      />
+                    </h3>
+                    <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">
+                      {{ t("admin.settings.betaPolicy.allowlistHint") }}
+                    </p>
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <BetaAllowlistPicker
+                        v-model="rule.allow_account_ids"
+                        kind="account"
+                        :disabled="betaPolicySaving"
+                      />
+                      <BetaAllowlistPicker
+                        v-model="rule.allow_group_ids"
+                        kind="group"
+                        :disabled="betaPolicySaving"
+                      />
+                    </div>
+                  </section>
 
                   <!-- Quick Presets (only for tokens with presets) -->
                   <div v-if="betaPresets[rule.beta_token]?.length" class="mt-3">
@@ -1180,6 +1260,7 @@
                 >
                   <button
                     type="button"
+                    data-testid="save-beta-policy"
                     @click="saveBetaPolicySettings"
                     :disabled="betaPolicySaving"
                     class="btn btn-primary btn-sm"
@@ -1840,6 +1921,7 @@
                 </div>
                 <Toggle
                   v-model="form.totp_enabled"
+                  data-testid="totp-toggle"
                   :disabled="!form.totp_encryption_key_configured"
                 />
               </div>
@@ -1915,7 +1997,7 @@
                     {{ t("admin.settings.security.stepUpHint") }}
                   </p>
                 </div>
-                <Toggle v-model="form.step_up_enabled" />
+                <Toggle v-model="form.step_up_enabled" data-testid="step-up-toggle" />
               </div>
 
               <!-- 会话 IP/UA 绑定 -->
@@ -1954,6 +2036,53 @@
               </div>
             </div>
           </div>
+
+          <section class="card" aria-labelledby="settings-section-email-code-protection">
+            <div class="flex items-start justify-between gap-4 px-6 py-4">
+              <div>
+                <h2 id="settings-section-email-code-protection" tabindex="-1" class="flex flex-wrap items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
+                  <span id="email-code-protection-title">{{ t("admin.settings.emailCodeProtection.title") }}</span>
+                  <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.emailCodeProtection" :user-id="authStore.user?.id" />
+                </h2>
+                <p id="email-code-protection-hint" class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                  {{ t("admin.settings.emailCodeProtection.description") }}
+                </p>
+              </div>
+              <Toggle
+                v-model="form.email_code_protection.enabled"
+                data-testid="email-code-protection-toggle"
+                aria-labelledby="email-code-protection-title"
+                aria-describedby="email-code-protection-hint"
+              />
+            </div>
+            <div v-if="form.email_code_protection.enabled" class="space-y-4 border-t border-gray-100 p-6 dark:border-dark-700">
+              <p class="text-sm text-gray-600 dark:text-gray-300">
+                {{ t("admin.settings.emailCodeProtection.windowHint") }}
+              </p>
+              <div class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                <label v-for="limit in emailCodeLimits" :key="limit.key" class="text-sm font-medium text-gray-900 dark:text-white">
+                  {{ t(`admin.settings.emailCodeProtection.${limit.key}`) }}
+                  <input
+                    v-model.number="form.email_code_protection[limit.key]"
+                    type="number"
+                    class="input mt-1"
+                    :min="limit.min"
+                    :max="limit.max"
+                    :data-testid="`email-code-${limit.key}`"
+                    required
+                  />
+                </label>
+              </div>
+              <p class="text-sm text-gray-500 dark:text-gray-400">
+                {{ t("admin.settings.emailCodeProtection.reserveHint", {
+                  total: form.email_code_protection.shared_per_minute + 5 * form.email_code_protection.reserve_per_minute,
+                }) }}
+              </p>
+              <p class="text-sm text-amber-700 dark:text-amber-400">
+                {{ t("admin.settings.emailCodeProtection.warning") }}
+              </p>
+            </div>
+          </section>
 
           <!-- API Key IP ACL Settings -->
           <div class="card">
@@ -2368,6 +2497,30 @@
                             )
                           : t("admin.settings.turnstile.secretKeyHint")
                       }}
+                    </p>
+                  </div>
+                  <div>
+                    <label
+                      class="mb-2 flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300"
+                    >
+                      {{ t("admin.settings.turnstile.loginExemptThreshold") }}
+                      <NewFeatureBadge
+                        :notice-id="
+                          NEW_FEATURE_NOTICES.turnstileLoginRechargeExemption
+                        "
+                        :user-id="authStore.user?.id"
+                      />
+                    </label>
+                    <input
+                      v-model.number="form.turnstile_login_exempt_threshold"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      class="input text-sm"
+                      data-testid="turnstile-login-exempt-threshold"
+                    />
+                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                      {{ t("admin.settings.turnstile.loginExemptThresholdHint") }}
                     </p>
                   </div>
                 </div>
@@ -5764,6 +5917,7 @@
 
               <EncryptedHistory409Settings
                 v-model="form.openai_409_omit_encrypted_history_enabled"
+                v-model:same-user="form.openai_same_user_continuation_enabled"
                 :user-id="authStore.user?.id"
               />
               <EncryptedHistory400Settings
@@ -6376,6 +6530,7 @@
                     class="text-sm font-medium text-gray-700 dark:text-gray-300"
                   >
                     {{ t("admin.settings.webSearchEmulation.providers") }}
+                    <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.searchApiProvider" :user-id="authStore.user?.id" />
                   </label>
                   <button
                     type="button"
@@ -6425,6 +6580,7 @@
                           { value: 'tavily', label: 'Tavily' },
                           { value: 'deepseek', label: 'DeepSeek' },
                           { value: 'exa', label: 'Exa' },
+                          { value: 'searchapi', label: 'SearchApi' },
                         ]"
                         class="w-36"
                         @click.stop
@@ -8093,6 +8249,7 @@
                 {{ t('admin.settings.features.pelicanShowcase.movedLink') }}
                 <span aria-hidden="true">→</span>
               </router-link>
+              <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.pelicanSelfTests" :user-id="authStore.user?.id" class="ml-2" />
             </p>
           </div>
         </div>
@@ -8291,8 +8448,9 @@
 
         <div class="card" data-testid="support-ticket-settings">
           <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 id="settings-section-features-support-tickets" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 id="settings-section-features-support-tickets" tabindex="-1" class="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
               {{ t('admin.settings.features.supportTickets.title') }}
+              <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.supportTicketAttachments" :user-id="authStore.user?.id" />
             </h2>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
               {{ t('admin.settings.features.supportTickets.description') }}
@@ -8376,6 +8534,139 @@
                   {{ t('admin.settings.features.supportTickets.maxOpenHint', { max: SUPPORT_TICKET_MAX_OPEN_LIMIT }) }}
                 </p>
               </div>
+              <div class="grid gap-5 sm:grid-cols-2">
+                <div class="space-y-1">
+                  <label for="support-ticket-attachment-max-size" class="input-label">{{ t('admin.settings.features.supportTickets.attachmentMaxSize') }}</label>
+                  <input
+                    id="support-ticket-attachment-max-size"
+                    v-model.number="form.support_ticket_config.attachment_max_size_mb"
+                    class="input w-40"
+                    type="number"
+                    min="1"
+                    :max="SUPPORT_TICKET_ATTACHMENT_MAX_SIZE_MB_LIMIT"
+                    step="1"
+                    required
+                  />
+                  <p class="text-xs text-gray-500 dark:text-gray-400">
+                    {{ t('admin.settings.features.supportTickets.attachmentMaxSizeHint', { max: SUPPORT_TICKET_ATTACHMENT_MAX_SIZE_MB_LIMIT }) }}
+                  </p>
+                </div>
+                <div class="space-y-1">
+                  <label for="support-ticket-attachment-max-per-message" class="input-label">{{ t('admin.settings.features.supportTickets.attachmentMaxPerMessage') }}</label>
+                  <input
+                    id="support-ticket-attachment-max-per-message"
+                    v-model.number="form.support_ticket_config.attachment_max_per_message"
+                    class="input w-40"
+                    type="number"
+                    min="1"
+                    :max="SUPPORT_TICKET_ATTACHMENT_MAX_PER_MESSAGE_LIMIT"
+                    step="1"
+                    required
+                  />
+                  <p class="text-xs text-gray-500 dark:text-gray-400">
+                    {{ t('admin.settings.features.supportTickets.attachmentMaxPerMessageHint', { max: SUPPORT_TICKET_ATTACHMENT_MAX_PER_MESSAGE_LIMIT }) }}
+                  </p>
+                </div>
+              </div>
+              <div class="space-y-1">
+                <label for="support-ticket-min-age" class="input-label">{{ t('admin.settings.features.supportTickets.minAccountAgeDays') }}</label>
+                <input
+                  id="support-ticket-min-age"
+                  v-model.number="form.support_ticket_config.min_account_age_days"
+                  class="input w-40"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                />
+                <p class="text-xs text-gray-500 dark:text-gray-400">
+                  {{ t('admin.settings.features.supportTickets.minAccountAgeDaysHint') }}
+                </p>
+              </div>
+              <div class="space-y-1">
+                <label for="support-ticket-min-recharge" class="input-label">{{ t('admin.settings.features.supportTickets.minTotalRecharge') }}</label>
+                <input
+                  id="support-ticket-min-recharge"
+                  v-model.number="form.support_ticket_config.min_total_recharge"
+                  class="input w-40"
+                  type="number"
+                  min="0"
+                  step="any"
+                  required
+                />
+                <p class="text-xs text-gray-500 dark:text-gray-400">
+                  {{ t('admin.settings.features.supportTickets.minTotalRechargeHint') }}
+                </p>
+              </div>
+              <div class="space-y-1">
+                <label for="support-ticket-max-chars" class="input-label">{{ t('admin.settings.features.supportTickets.maxMessageChars') }}</label>
+                <input
+                  id="support-ticket-max-chars"
+                  v-model.number="form.support_ticket_config.max_message_chars"
+                  class="input w-40"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                />
+                <p class="text-xs text-gray-500 dark:text-gray-400">
+                  {{ t('admin.settings.features.supportTickets.maxMessageCharsHint') }}
+                </p>
+              </div>
+              <div class="space-y-1">
+                <label for="support-ticket-max-pending" class="input-label">{{ t('admin.settings.features.supportTickets.maxPendingUserMessages') }}</label>
+                <input
+                  id="support-ticket-max-pending"
+                  v-model.number="form.support_ticket_config.max_pending_user_messages"
+                  class="input w-40"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                />
+                <p class="text-xs text-gray-500 dark:text-gray-400">
+                  {{ t('admin.settings.features.supportTickets.maxPendingUserMessagesHint') }}
+                </p>
+              </div>
+              <div class="space-y-1">
+                <label for="support-ticket-violation-limit" class="input-label">{{ t('admin.settings.features.supportTickets.violationLimit') }}</label>
+                <input
+                  id="support-ticket-violation-limit"
+                  v-model.number="form.support_ticket_config.violation_limit"
+                  class="input w-40"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                />
+              </div>
+              <div class="space-y-1">
+                <label for="support-ticket-violation-window" class="input-label">{{ t('admin.settings.features.supportTickets.violationWindowHours') }}</label>
+                <input
+                  id="support-ticket-violation-window"
+                  v-model.number="form.support_ticket_config.violation_window_hours"
+                  class="input w-40"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                />
+              </div>
+              <div class="space-y-1">
+                <label for="support-ticket-temp-ban-hours" class="input-label">{{ t('admin.settings.features.supportTickets.tempBanHours') }}</label>
+                <input
+                  id="support-ticket-temp-ban-hours"
+                  v-model.number="form.support_ticket_config.temp_ban_hours"
+                  class="input w-40"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                />
+                <p class="text-xs text-gray-500 dark:text-gray-400">
+                  {{ t('admin.settings.features.supportTickets.punishmentHint') }}
+                </p>
+              </div>
               <div class="space-y-1">
                 <label for="support-ticket-notice" class="input-label">{{ t('admin.settings.features.supportTickets.notice') }}</label>
                 <textarea
@@ -8389,6 +8680,45 @@
                 <p class="text-xs text-gray-500 dark:text-gray-400">
                   {{ t('admin.settings.features.supportTickets.noticeHint', { max: SUPPORT_TICKET_NOTICE_MAX }) }}
                 </p>
+              </div>
+              <div class="space-y-4 border-t border-gray-100 pt-5 dark:border-dark-700" data-testid="support-ticket-ai-review-settings">
+                <div class="flex items-center justify-between gap-4">
+                  <div>
+                    <label for="support-ticket-ai-review-enabled" class="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+                      {{ t('admin.settings.features.supportTickets.aiReview') }}
+                      <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.supportTicketAIReview" :user-id="authStore.user?.id" />
+                    </label>
+                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                      {{ t('admin.settings.features.supportTickets.aiReviewHint') }}
+                    </p>
+                  </div>
+                  <Toggle id="support-ticket-ai-review-enabled" v-model="form.support_ticket_config.ai_review.enabled" />
+                </div>
+                <template v-if="form.support_ticket_config.ai_review.enabled">
+                  <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="space-y-1">
+                      <label class="input-label">{{ t('admin.settings.features.supportTickets.aiReviewGroup') }}</label>
+                      <Select
+                        v-model="form.support_ticket_config.ai_review.group_id"
+                        :options="supportTicketAIGroupOptions"
+                        :placeholder="t('admin.settings.features.supportTickets.aiReviewGroupPlaceholder')"
+                        data-testid="support-ticket-ai-group"
+                      />
+                    </div>
+                    <div class="space-y-1">
+                      <label class="input-label">{{ t('admin.settings.features.supportTickets.aiReviewModel') }}</label>
+                      <Select
+                        v-model="form.support_ticket_config.ai_review.model"
+                        :options="supportTicketAIModelOptions"
+                        :placeholder="t('admin.settings.features.supportTickets.aiReviewModelPlaceholder')"
+                        data-testid="support-ticket-ai-model"
+                      />
+                    </div>
+                  </div>
+                  <p class="text-xs text-gray-500 dark:text-gray-400">
+                    {{ t('admin.settings.features.supportTickets.aiReviewModelHint') }}
+                  </p>
+                </template>
               </div>
             </template>
           </div>
@@ -9165,6 +9495,23 @@
                       }}
                     </p>
                   </div>
+                  <div data-testid="recharge-fee-waivers">
+                    <div class="mb-1 flex flex-wrap items-center gap-2">
+                      <span class="input-label">{{ t("admin.settings.payment.waiverTitle") }}</span>
+                      <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.rechargeFeeWaiver" :user-id="authStore.user?.id" />
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                      <label class="text-xs text-gray-600 dark:text-gray-300">
+                        {{ t("admin.settings.payment.waiverRegular") }}
+                        <input v-model.number="form.payment_recharge_fee_waiver_min" type="number" min="0" step="0.01" class="input mt-1" data-testid="ordinary-waiver-min" />
+                      </label>
+                      <label class="text-xs text-gray-600 dark:text-gray-300">
+                        {{ t("admin.settings.payment.waiverUSDT") }}
+                        <input v-model.number="form.payment_usdt_recharge_fee_waiver_min" type="number" min="0" step="0.01" class="input mt-1" data-testid="usdt-waiver-min" />
+                      </label>
+                    </div>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t("admin.settings.payment.waiverHint") }}</p>
+                  </div>
                   <div>
                     <label class="input-label"
                       >{{ t("admin.settings.payment.orderTimeout") }}
@@ -9384,6 +9731,11 @@
                         {{ pt.label }}
                       </button>
                       <NewFeatureBadge
+                        v-if="pt.value === 'qufu'"
+                        :notice-id="NEW_FEATURE_NOTICES.wanfubaoPayment"
+                        :user-id="authStore.user?.id"
+                      />
+                      <NewFeatureBadge
                         v-if="pt.value === 'binance_pay'"
                         :notice-id="NEW_FEATURE_NOTICES.binanceUIDPayment"
                         :user-id="authStore.user?.id"
@@ -9424,6 +9776,21 @@
                       </svg>
                     </a>
                   </p>
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2" data-testid="payment-visible-method-routing">
+                  <div v-for="method in visiblePaymentMethods" :key="method.method" class="rounded-lg border border-gray-200 p-4 dark:border-dark-600">
+                    <h4 class="mb-3 text-sm font-medium text-gray-900 dark:text-white">{{ method.title }}</h4>
+                    <label :for="`payment-visible-${method.method}-source`" class="input-label">{{ t('admin.settings.paymentVisibleMethods.sourceLabel') }}</label>
+                    <select
+                      :id="`payment-visible-${method.method}-source`"
+                      v-model="form[method.sourceKey]"
+                      class="input"
+                      :data-testid="`payment-visible-${method.method}-source`"
+                    >
+                      <option v-for="option in paymentSourceOptions(method.method)" :key="String(option.value)" :value="option.value">{{ option.label }}</option>
+                    </select>
+                    <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.paymentVisibleMethods.sourceHint') }}</p>
+                  </div>
                 </div>
                 <!-- Row 5: Help image + text -->
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -10105,6 +10472,7 @@ import { excelBPSImageLimits } from "@/utils/excelBPSImageLimits";
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { listPlatformIds } from "@/constants/platformCatalog";
 import { useI18n } from "vue-i18n";
+import { defaultEmailCodeProtection, emailCodeLimits, invalidEmailCodeLimit } from "@/utils/emailCodeProtection";
 import { useSettingsNavigation } from "@/composables/useSettingsNavigation";
 import type { SettingsTab } from "@/utils/settingsSearch";
 import { adminAPI } from "@/api";
@@ -10120,8 +10488,11 @@ import {
   deriveWeChatConnectStoredMode,
   normalizeDefaultSubscriptionSettings,
   resolveWeChatConnectModeCapabilities,
+  getPaymentVisibleMethodSourceOptions,
+  normalizePaymentVisibleMethodSource,
 } from "@/api/admin/settings";
 import type {
+  EmailCodeProtection,
   AuthSourceDefaultsState,
   AuthSourceType,
   SystemSettings,
@@ -10130,10 +10501,13 @@ import type {
   DefaultPlatformQuotasMap,
   PlatformType,
   OpenAIFastPolicyRule,
+  BetaPolicyRule,
   WeChatConnectMode,
   WebSearchEmulationConfig,
   WebSearchProviderConfig,
   WebSearchTestResult,
+  PaymentVisibleMethod,
+  PaymentVisibleMethodSource,
 } from "@/api/admin/settings";
 import type {
   AdminGroup,
@@ -10146,6 +10520,8 @@ import type { ProviderInstance } from "@/types/payment";
 import AppLayout from "@/components/layout/AppLayout.vue";
 import Icon from "@/components/icons/Icon.vue";
 import {
+  SUPPORT_TICKET_ATTACHMENT_MAX_PER_MESSAGE_LIMIT,
+  SUPPORT_TICKET_ATTACHMENT_MAX_SIZE_MB_LIMIT,
   SUPPORT_TICKET_CATEGORY_MAX,
   SUPPORT_TICKET_MAX_CATEGORIES,
   SUPPORT_TICKET_MAX_OPEN_LIMIT,
@@ -10201,11 +10577,12 @@ import { useAdminSettingsStore } from "@/stores/adminSettings";
 import GroupQualityRoutingSettings from "@/components/admin/GroupQualityRoutingSettings.vue";
 import SmartOpsSidebarSettings from "@/components/settings/SmartOpsSidebarSettings.vue";
 import ErrorRequestSettings from '@/components/settings/ErrorRequestSettings.vue';
+import OpenAIWebSocketIngressSettings from '@/components/settings/OpenAIWebSocketIngressSettings.vue';
 import NewFeatureBadge from "@/components/common/NewFeatureBadge.vue";
+import BetaAllowlistPicker from "@/components/admin/settings/BetaAllowlistPicker.vue";
 import GroupSelector from "@/components/common/GroupSelector.vue";
 import { NEW_FEATURE_NOTICES } from "@/constants/newFeatureNotices";
 import { DEFAULT_SMART_OPS_HIDDEN_MENU_ITEMS } from "@/constants/smartOpsMenu";
-import { normalizeVisibleMethod } from "@/components/payment/paymentFlow";
 import {
   isRegistrationEmailSuffixDomainValid,
   normalizeRegistrationEmailSuffixDomain,
@@ -10428,17 +10805,10 @@ const rectifierForm = reactive({
 
 // Beta Policy 状态
 const betaPolicyLoading = ref(true);
+const betaPolicyLoadFailed = ref(false);
 const betaPolicySaving = ref(false);
 const betaPolicyForm = reactive({
-  rules: [] as Array<{
-    beta_token: string;
-    action: "pass" | "filter" | "block";
-    scope: "all" | "oauth" | "apikey" | "bedrock";
-    error_message?: string;
-    model_whitelist?: string[];
-    fallback_action?: "pass" | "filter" | "block";
-    fallback_error_message?: string;
-  }>,
+  rules: [] as BetaPolicyRule[],
 });
 
 // OpenAI Fast/Flex Policy 状态
@@ -10886,6 +11256,7 @@ type SettingsForm = Omit<
   | "wechat_connect_mobile_enabled"
   | "openai_oauth_scheduling_rate_multiplier"
 > & {
+  email_code_protection: EmailCodeProtection;
   /** Form always binds a concrete boolean (SystemSettings marks this optional). */
   api_key_multi_group_enabled: boolean;
   catfk_enabled: boolean;
@@ -10982,6 +11353,7 @@ const form = reactive<SettingsForm>({
   prism_browser_api_key_configured: false,
   prism_browser_api_key: "",
   registration_enabled: true,
+  email_code_protection: { ...defaultEmailCodeProtection },
   login_rate_limit_enabled: true,
   registration_ip_limit_enabled: true,
   email_verify_enabled: false,
@@ -11046,10 +11418,14 @@ const form = reactive<SettingsForm>({
   payment_balance_recharge_multiplier: 1,
   payment_subscription_usd_to_cny_rate: 0,
   payment_recharge_fee_rate: 0,
+  payment_recharge_fee_waiver_min: 0,
+  payment_usdt_recharge_fee_waiver_min: 0,
   payment_recharge_bonus_tiers: [],
   payment_recharge_bonus_mode: "bonus",
   payment_recharge_bonus_notice: "",
   payment_enabled_types: [],
+  payment_visible_method_alipay_source: "" as PaymentVisibleMethodSource,
+  payment_visible_method_wxpay_source: "" as PaymentVisibleMethodSource,
   payment_help_image_url: "",
   payment_help_text: "",
   payment_enterprise_qr_code_url: "",
@@ -11100,6 +11476,7 @@ const form = reactive<SettingsForm>({
   turnstile_site_key: "",
   turnstile_secret_key: "",
   turnstile_secret_key_configured: false,
+  turnstile_login_exempt_threshold: 100,
   tencent_captcha_enabled: false,
   tencent_captcha_app_id: "",
   tencent_captcha_app_secret_key: "",
@@ -11216,6 +11593,7 @@ const form = reactive<SettingsForm>({
   grok_default_base_url_mode: "cli",
   grok_video_source_url_enabled: false,
   openai_409_omit_encrypted_history_enabled: false,
+  openai_same_user_continuation_enabled: false,
   openai_400_omit_encrypted_history_enabled: false,
   // Identity patch (Claude -> Gemini)
   enable_identity_patch: true,
@@ -11312,7 +11690,21 @@ const form = reactive<SettingsForm>({
   plugin_management_enabled: false,
   // Support tickets (网站工单) switch + form config
   support_ticket_enabled: false,
-  support_ticket_config: { categories: [] as string[], max_open_per_user: 5, notice: '' },
+  support_ticket_config: {
+    categories: [] as string[],
+    max_open_per_user: 5,
+    notice: '',
+    min_account_age_days: 7,
+    min_total_recharge: 500,
+    max_message_chars: 10000,
+    max_pending_user_messages: 5,
+    violation_limit: 3,
+    violation_window_hours: 24,
+    temp_ban_hours: 24,
+    attachment_max_size_mb: 5,
+    attachment_max_per_message: 4,
+    ai_review: { enabled: false, group_id: 0, model: '' },
+  },
   // Affiliate (邀请返利) feature switch
   affiliate_enabled: false,
   agent_reseller_enabled: false,
@@ -12322,6 +12714,26 @@ const claudeSyncedVersionLabel = computed(() => {
   });
 });
 
+// Other tabs can save this form too. Only send a security switch if the
+// operator changed it since the last successful load or save in this view.
+const securitySwitchKeys = [
+  "totp_enabled",
+  "passkey_enabled",
+  "session_binding_enabled",
+  "step_up_enabled",
+] as const;
+const savedSecuritySwitches = new Map<(typeof securitySwitchKeys)[number], boolean>();
+
+let savedEmailCodeProtection = { ...defaultEmailCodeProtection };
+
+function rememberSecuritySwitches() {
+  form.email_code_protection = { ...defaultEmailCodeProtection, ...form.email_code_protection };
+  savedEmailCodeProtection = { ...form.email_code_protection };
+  for (const key of securitySwitchKeys) {
+    savedSecuritySwitches.set(key, form[key]);
+  }
+}
+
 async function loadSettings() {
   loading.value = true;
   loadFailed.value = false;
@@ -12336,6 +12748,10 @@ async function loadSettings() {
         (form as Record<string, unknown>)[key] = value;
       }
     }
+    // A settings payload saved before AI review existed has no ai_review key;
+    // the wholesale assign above would drop the form default and break the
+    // ticket card bindings, so restore the default shape when it is absent.
+    form.support_ticket_config.ai_review ??= { enabled: false, group_id: 0, model: '' };
     form.smart_ops_hidden_menu_items = [...(settings.smart_ops_hidden_menu_items ?? DEFAULT_SMART_OPS_HIDDEN_MENU_ITEMS)];
     savedBalanceMergeEnabled = !!settings.balance_merge_settlement_enabled;
     balanceMergeUserIDsText.value = (settings.balance_merge_settlement_user_ids ?? []).join(", ");
@@ -12405,6 +12821,8 @@ async function loadSettings() {
       settings.payment_recharge_bonus_mode,
     );
     form.payment_recharge_bonus_notice = settings.payment_recharge_bonus_notice || "";
+    form.payment_visible_method_alipay_source = normalizePaymentVisibleMethodSource('alipay', settings.payment_visible_method_alipay_source);
+    form.payment_visible_method_wxpay_source = normalizePaymentVisibleMethodSource('wxpay', settings.payment_visible_method_wxpay_source);
     form.default_platform_quotas = normalizePlatformQuotasMap(settings.default_platform_quotas);
     form.account_scheduling_thresholds = normalizeAccountSchedulingThresholdsMap(
       settings.account_scheduling_thresholds,
@@ -12515,6 +12933,8 @@ async function loadSettings() {
       openaiFastPolicyLoaded.value = true;
     }
 
+    rememberSecuritySwitches();
+
     // Load web search emulation config separately
     await loadWebSearchConfig();
   } catch (error: unknown) {
@@ -12545,6 +12965,58 @@ function findNextAvailableSubscriptionGroup(
   const existing = new Set(existingGroupIDs);
   return subscriptionGroups.value.find((group) => !existing.has(group.id));
 }
+
+// Support ticket AI pre-review: groups load the first time tickets are on;
+// the model candidates follow the selected group.
+const supportTicketAIGroups = ref<AdminGroup[]>([]);
+const supportTicketAIModels = ref<string[]>([]);
+let supportTicketAIGroupsLoaded = false;
+
+const supportTicketAIGroupOptions = computed<SelectOption[]>(() =>
+  supportTicketAIGroups.value.map((group) => ({ value: group.id, label: group.name })),
+);
+const supportTicketAIModelOptions = computed<SelectOption[]>(() =>
+  supportTicketAIModels.value.map((model) => ({ value: model, label: model })),
+);
+
+async function loadSupportTicketAIGroups() {
+  if (supportTicketAIGroupsLoaded) return;
+  supportTicketAIGroupsLoaded = true;
+  try {
+    const groups = await adminAPI.groups.getAll();
+    supportTicketAIGroups.value = groups.filter((group) => group.status === "active");
+  } catch (_error: unknown) {
+    supportTicketAIGroups.value = [];
+  }
+}
+
+async function loadSupportTicketAIModels(groupId: number) {
+  if (!groupId) {
+    supportTicketAIModels.value = [];
+    return;
+  }
+  try {
+    supportTicketAIModels.value = await adminAPI.groups.getModelAllowlistCandidates(groupId);
+  } catch (_error: unknown) {
+    supportTicketAIModels.value = [];
+  }
+}
+
+watch(
+  () => form.support_ticket_enabled,
+  (enabled) => {
+    if (enabled) {
+      loadSupportTicketAIGroups();
+      loadSupportTicketAIModels(form.support_ticket_config.ai_review?.group_id ?? 0);
+    }
+  },
+);
+watch(
+  () => form.support_ticket_config.ai_review?.group_id,
+  (groupId) => {
+    loadSupportTicketAIModels(groupId);
+  },
+);
 
 function addDefaultSubscription() {
   if (subscriptionGroups.value.length === 0) return;
@@ -12616,6 +13088,15 @@ const siteBillingModeHint = computed(() =>
 async function saveSettings() {
   saving.value = true;
   try {
+    const invalidLimit = invalidEmailCodeLimit(form.email_code_protection);
+    if (invalidLimit && form.email_code_protection.enabled) {
+      appStore.showError(t("admin.settings.emailCodeProtection.invalid", {
+        field: t(`admin.settings.emailCodeProtection.${invalidLimit.key}`),
+        min: invalidLimit.min,
+        max: invalidLimit.max,
+      }));
+      return;
+    }
     const balanceMergeUserIDs = parseBalanceMergeUserIDs(balanceMergeUserIDsText.value);
     if (balanceMergeUserIDs === null) {
       appStore.showError(t("admin.settings.balanceMergeSettlement.invalidUserIds"));
@@ -12835,10 +13316,6 @@ async function saveSettings() {
       promo_code_enabled: form.promo_code_enabled,
       invitation_code_enabled: form.invitation_code_enabled,
       password_reset_enabled: form.password_reset_enabled,
-      totp_enabled: form.totp_enabled,
-      passkey_enabled: form.passkey_enabled,
-      session_binding_enabled: form.session_binding_enabled,
-      step_up_enabled: form.step_up_enabled,
       // 清空数字框时 v-model.number 会得到空串，后端 int 字段解析空串会 400 拒绝整次保存；
       // 空/非法值回退默认 180（与后端 parseAuditLogRetentionDays("") 语义一致，0 仍表示永久保留）。
       audit_log_retention_days: Number.isFinite(form.audit_log_retention_days)
@@ -12897,6 +13374,7 @@ async function saveSettings() {
       turnstile_enabled: form.turnstile_enabled,
       turnstile_site_key: form.turnstile_site_key,
       turnstile_secret_key: form.turnstile_secret_key || undefined,
+      turnstile_login_exempt_threshold: form.turnstile_login_exempt_threshold,
       tencent_captcha_enabled: form.tencent_captcha_enabled,
       tencent_captcha_app_id: form.tencent_captcha_app_id,
       tencent_captcha_app_secret_key:
@@ -13018,6 +13496,7 @@ async function saveSettings() {
       grok_default_base_url_mode: form.grok_default_base_url_mode,
       grok_video_source_url_enabled: form.grok_video_source_url_enabled,
       openai_409_omit_encrypted_history_enabled: form.openai_409_omit_encrypted_history_enabled,
+      openai_same_user_continuation_enabled: form.openai_same_user_continuation_enabled,
       openai_400_omit_encrypted_history_enabled: form.openai_400_omit_encrypted_history_enabled,
       enable_identity_patch: form.enable_identity_patch,
       identity_patch_prompt: form.identity_patch_prompt,
@@ -13094,12 +13573,16 @@ async function saveSettings() {
       payment_subscription_usd_to_cny_rate:
         Number(form.payment_subscription_usd_to_cny_rate) || 0,
       payment_recharge_fee_rate: Number(form.payment_recharge_fee_rate) || 0,
+      payment_recharge_fee_waiver_min: Number(form.payment_recharge_fee_waiver_min) || 0,
+      payment_usdt_recharge_fee_waiver_min: Number(form.payment_usdt_recharge_fee_waiver_min) || 0,
       payment_recharge_bonus_tiers: sanitizeRechargeBonusTiersForSubmit(
         form.payment_recharge_bonus_tiers,
       ),
       payment_recharge_bonus_mode: form.payment_recharge_bonus_mode,
       payment_recharge_bonus_notice: form.payment_recharge_bonus_notice,
       payment_enabled_types: form.payment_enabled_types,
+      payment_visible_method_alipay_source: normalizePaymentVisibleMethodSource('alipay', form.payment_visible_method_alipay_source),
+      payment_visible_method_wxpay_source: normalizePaymentVisibleMethodSource('wxpay', form.payment_visible_method_wxpay_source),
       payment_load_balance_strategy: form.payment_load_balance_strategy,
       payment_product_name_prefix: form.payment_product_name_prefix,
       payment_product_name_suffix: form.payment_product_name_suffix,
@@ -13193,6 +13676,20 @@ async function saveSettings() {
         categories: form.support_ticket_config.categories.map((category) => category.trim()).filter(Boolean),
         max_open_per_user: Number(form.support_ticket_config.max_open_per_user) || 5,
         notice: form.support_ticket_config.notice,
+        min_account_age_days: Math.max(0, Math.trunc(Number(form.support_ticket_config.min_account_age_days) || 0)),
+        min_total_recharge: Math.max(0, Number(form.support_ticket_config.min_total_recharge) || 0),
+        max_message_chars: Math.max(0, Math.trunc(Number(form.support_ticket_config.max_message_chars) || 0)),
+        max_pending_user_messages: Math.max(0, Math.trunc(Number(form.support_ticket_config.max_pending_user_messages) || 0)),
+        violation_limit: Math.max(0, Math.trunc(Number(form.support_ticket_config.violation_limit) || 0)),
+        violation_window_hours: Math.max(0, Math.trunc(Number(form.support_ticket_config.violation_window_hours) || 0)),
+        temp_ban_hours: Math.max(0, Math.trunc(Number(form.support_ticket_config.temp_ban_hours) || 0)),
+        attachment_max_size_mb: Number(form.support_ticket_config.attachment_max_size_mb) || 5,
+        attachment_max_per_message: Number(form.support_ticket_config.attachment_max_per_message) || 4,
+        ai_review: {
+          enabled: form.support_ticket_config.ai_review?.enabled ?? false,
+          group_id: Number(form.support_ticket_config.ai_review?.group_id) || 0,
+          model: (form.support_ticket_config.ai_review?.model ?? '').trim(),
+        },
       },
       // Affiliate (邀请返利) feature switch
       affiliate_enabled: form.affiliate_enabled,
@@ -13269,6 +13766,23 @@ async function saveSettings() {
     );
     appendAuthSourceDefaultsToUpdateRequest(payload, authSourceDefaults);
 
+    // Saving another tab must not overwrite a newer security policy.
+    const policy = invalidLimit ? { ...savedEmailCodeProtection, enabled: false } : form.email_code_protection;
+    const changes: Partial<EmailCodeProtection> = {};
+    if (policy.enabled !== savedEmailCodeProtection.enabled) changes.enabled = policy.enabled;
+    for (const { key } of emailCodeLimits) {
+      if (policy[key] !== savedEmailCodeProtection[key]) changes[key] = policy[key];
+    }
+    if (Object.keys(changes).length) {
+      payload.email_code_protection = changes;
+      payload.email_code_protection_revision = form.email_code_protection_revision ?? "0";
+    }
+    for (const [key, saved] of savedSecuritySwitches) {
+      if (form[key] !== saved) {
+        payload[key] = form[key];
+      }
+    }
+
     const updated = await settingsStepUp.run(() =>
       adminAPI.settings.updateSettings(payload),
     );
@@ -13283,6 +13797,7 @@ async function saveSettings() {
       }
     }
     form.smart_ops_hidden_menu_items = [...adminSettingsStore.smartOpsHiddenMenuItems];
+    rememberSecuritySwitches();
     if (updated.openai_oauth_scheduling_rate_multiplier === null) {
       form.openai_oauth_scheduling_rate_multiplier = null;
     }
@@ -13375,6 +13890,10 @@ async function saveSettings() {
           ? t("stepUp.adminApiKeyForbidden")
           : t("stepUp.notEnabled"),
       );
+      return;
+    }
+    if ((error as { reason?: string })?.reason === "EMAIL_CODE_PROTECTION_CHANGED") {
+      appStore.showError(t("admin.settings.emailCodeProtection.conflict"));
       return;
     }
     // 开启 step-up 开关但本人未启用 2FA：给出可操作的专用提示
@@ -13919,9 +14438,11 @@ async function loadBetaPolicySettings() {
   betaPolicyLoading.value = true;
   try {
     const settings = await adminAPI.settings.getBetaPolicySettings();
+    if (!Array.isArray(settings.rules)) throw new Error("Invalid Beta policy");
     betaPolicyForm.rules = settings.rules;
-  } catch (_error: unknown) {
-    // Silent fail - settings will use defaults
+    betaPolicyLoadFailed.value = false;
+  } catch {
+    betaPolicyLoadFailed.value = true;
   } finally {
     betaPolicyLoading.value = false;
   }
@@ -14011,6 +14532,8 @@ async function saveBetaPolicySettings() {
       const hasWhitelist = whitelist && whitelist.length > 0;
       return {
         beta_token: rule.beta_token,
+        allow_account_ids: rule.allow_account_ids ?? [],
+        allow_group_ids: rule.allow_group_ids ?? [],
         action: rule.action,
         scope: rule.scope,
         error_message: rule.error_message,
@@ -14040,11 +14563,32 @@ async function saveBetaPolicySettings() {
 
 // ==================== Provider Management ====================
 
+const visiblePaymentMethods = computed(() => [
+  {
+    method: 'alipay' as const,
+    title: t('payment.methods.alipay'),
+    sourceKey: 'payment_visible_method_alipay_source' as const,
+  },
+  {
+    method: 'wxpay' as const,
+    title: t('payment.methods.wxpay'),
+    sourceKey: 'payment_visible_method_wxpay_source' as const,
+  },
+]);
+
+function paymentSourceOptions(method: PaymentVisibleMethod): SelectOption[] {
+  return getPaymentVisibleMethodSourceOptions(method).map(option => ({
+    value: option.value,
+    label: isZhLocale.value ? option.labelZh : option.labelEn,
+  }));
+}
+
 const allPaymentTypes = computed(() => [
   { value: "binance_pay", label: t("admin.settings.payment.providerBinancePay") },
   { value: "okx_pay", label: t("admin.settings.payment.providerOKXPay") },
   { value: "bepusdt", label: t("admin.settings.payment.providerBEpusdt") },
   { value: "easypay", label: t("payment.methods.easypay") },
+  { value: "qufu", label: t("payment.methods.qufu") },
   { value: "alipay", label: t("payment.methods.alipay") },
   { value: "wxpay", label: t("payment.methods.wxpay") },
   { value: "stripe", label: t("payment.methods.stripe") },
@@ -14107,6 +14651,7 @@ const providerKeyOptions = computed(() => [
   { value: "okx_pay", label: t("admin.settings.payment.providerOKXPay") },
   { value: "bepusdt", label: t("admin.settings.payment.providerBEpusdt") },
   { value: "easypay", label: t("admin.settings.payment.providerEasypay") },
+  { value: "qufu", label: t("admin.settings.payment.providerQufu") },
   { value: "alipay", label: t("admin.settings.payment.providerAlipay") },
   { value: "wxpay", label: t("admin.settings.payment.providerWxpay") },
   { value: "stripe", label: t("admin.settings.payment.providerStripe") },
@@ -14149,95 +14694,7 @@ const cancelRateLimitModeOptions = computed(() => [
   },
 ]);
 
-type ProviderEnablementCandidate = Pick<
-  ProviderInstance,
-  "id" | "provider_key" | "supported_types" | "enabled" | "name"
->;
-
-function getProviderVisibleMethods(
-  provider: ProviderEnablementCandidate,
-): Array<"alipay" | "wxpay"> {
-  if (!provider.enabled) {
-    return [];
-  }
-
-  const supportedTypes = Array.isArray(provider.supported_types)
-    ? provider.supported_types
-    : [];
-  const methods = new Set<"alipay" | "wxpay">();
-  const addMethod = (type: string) => {
-    const method = normalizeVisibleMethod(type);
-    if (method === "alipay" || method === "wxpay") {
-      methods.add(method);
-    }
-  };
-
-  if (provider.provider_key === "alipay") {
-    if (supportedTypes.length === 0) {
-      methods.add("alipay");
-    } else {
-      supportedTypes.forEach((type) => {
-        if (normalizeVisibleMethod(type) === "alipay") {
-          methods.add("alipay");
-        }
-      });
-    }
-  } else if (provider.provider_key === "wxpay") {
-    if (supportedTypes.length === 0) {
-      methods.add("wxpay");
-    } else {
-      supportedTypes.forEach((type) => {
-        if (normalizeVisibleMethod(type) === "wxpay") {
-          methods.add("wxpay");
-        }
-      });
-    }
-  } else if (provider.provider_key === "easypay") {
-    supportedTypes.forEach(addMethod);
-  }
-
-  return Array.from(methods);
-}
-
-function findProviderEnablementConflict(
-  candidate: ProviderEnablementCandidate,
-): { method: "alipay" | "wxpay"; conflicting: ProviderInstance } | null {
-  const claimedMethods = getProviderVisibleMethods(candidate);
-  if (claimedMethods.length === 0) {
-    return null;
-  }
-
-  for (const other of providers.value) {
-    if (other.id === candidate.id || !other.enabled) {
-      continue;
-    }
-
-    const otherMethods = getProviderVisibleMethods(other);
-    const matchedMethod = claimedMethods.find((method) =>
-      otherMethods.includes(method),
-    );
-    if (matchedMethod) {
-      return {
-        method: matchedMethod,
-        conflicting: other,
-      };
-    }
-  }
-
-  return null;
-}
-
-function showProviderEnablementConflict(
-  conflict: { method: "alipay" | "wxpay"; conflicting: ProviderInstance },
-) {
-  appStore.showError(
-    t("admin.settings.payment.enableConflict", {
-      method: t(`payment.methods.${conflict.method}`),
-      provider: conflict.conflicting.name,
-    }),
-  );
-}
-
+// Multiple providers may be enabled for a method; its configured source selects the route.
 async function loadProviders() {
   providersLoading.value = true;
   try {
@@ -14275,21 +14732,6 @@ function openEditProvider(provider: ProviderInstance) {
 async function handleSaveProvider(payload: Partial<ProviderInstance>) {
   providerSaving.value = true;
   try {
-    const candidate: ProviderEnablementCandidate = {
-      id: editingProvider.value?.id ?? 0,
-      provider_key:
-        payload.provider_key ?? editingProvider.value?.provider_key ?? "",
-      supported_types:
-        payload.supported_types ?? editingProvider.value?.supported_types ?? [],
-      enabled: payload.enabled ?? editingProvider.value?.enabled ?? false,
-      name: payload.name ?? editingProvider.value?.name ?? "",
-    };
-    const conflict = findProviderEnablementConflict(candidate);
-    if (conflict) {
-      showProviderEnablementConflict(conflict);
-      return;
-    }
-
     if (editingProvider.value) {
       await adminAPI.payment.updateProvider(editingProvider.value.id, payload);
     } else {
@@ -14316,20 +14758,6 @@ async function handleToggleField(
   else if (field === "refund_enabled") newValue = !provider.refund_enabled;
   else newValue = !provider.allow_user_refund;
 
-  if (field === "enabled" && newValue) {
-    const conflict = findProviderEnablementConflict({
-      id: provider.id,
-      provider_key: provider.provider_key,
-      supported_types: provider.supported_types,
-      enabled: true,
-      name: provider.name,
-    });
-    if (conflict) {
-      showProviderEnablementConflict(conflict);
-      return;
-    }
-  }
-
   const payload: Record<string, boolean> = { [field]: newValue };
   // Cascade: turning off refund_enabled also turns off allow_user_refund
   if (field === "refund_enabled" && !newValue) {
@@ -14350,17 +14778,6 @@ async function handleToggleType(provider: ProviderInstance, type: string) {
   const updated = currentTypes.includes(type)
     ? currentTypes.filter((t) => t !== type)
     : [...currentTypes, type];
-  const conflict = findProviderEnablementConflict({
-    id: provider.id,
-    provider_key: provider.provider_key,
-    supported_types: updated,
-    enabled: provider.enabled,
-    name: provider.name,
-  });
-  if (conflict) {
-    showProviderEnablementConflict(conflict);
-    return;
-  }
   try {
     await adminAPI.payment.updateProvider(provider.id, {
       supported_types: updated,

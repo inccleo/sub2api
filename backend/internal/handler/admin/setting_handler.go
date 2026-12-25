@@ -141,6 +141,8 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 
 	payload := dto.SystemSettings{
 		RegistrationEnabled:                                    settings.RegistrationEnabled,
+		EmailCodeProtectionRevision:                            settings.EmailCodeProtectionRevision(),
+		EmailCodeProtection:                                    settings.EmailCodeProtection,
 		LoginRateLimitEnabled:                                  settings.LoginRateLimitEnabled,
 		RegistrationIPLimitEnabled:                             settings.RegistrationIPLimitEnabled,
 		EmailVerifyEnabled:                                     settings.EmailVerifyEnabled,
@@ -176,6 +178,7 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		TurnstileEnabled:                                       settings.TurnstileEnabled,
 		TurnstileSiteKey:                                       settings.TurnstileSiteKey,
 		TurnstileSecretKeyConfigured:                           settings.TurnstileSecretKeyConfigured,
+		TurnstileLoginExemptThreshold:                          settings.TurnstileLoginExemptThreshold,
 		TencentCaptchaEnabled:                                  settings.TencentCaptchaEnabled,
 		TencentCaptchaAppID:                                    settings.TencentCaptchaAppID,
 		TencentCaptchaAppSecretKeyConfigured:                   settings.TencentCaptchaAppSecretKeyConfigured,
@@ -398,6 +401,8 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		PaymentBalanceRechargeMultiplier:                       paymentCfg.BalanceRechargeMultiplier,
 		PaymentSubscriptionUSDToCNYRate:                        paymentCfg.SubscriptionUSDToCNYRate,
 		PaymentRechargeFeeRate:                                 paymentCfg.RechargeFeeRate,
+		PaymentRechargeFeeWaiverMin:                            paymentCfg.RechargeFeeWaiverMin,
+		PaymentUSDTRechargeFeeWaiverMin:                        paymentCfg.USDTRechargeFeeWaiverMin,
 		PaymentRechargeBonusTiers:                              rechargeBonusTiersToDTO(paymentCfg.RechargeBonusTiers),
 		PaymentRechargeBonusMode:                               rechargeBonusModeToDTO(paymentCfg.RechargeBonusMode),
 		PaymentRechargeBonusNotice:                             paymentCfg.RechargeBonusNotice,
@@ -431,6 +436,7 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		GrokDefaultBaseURLMode:               settings.GrokDefaultBaseURLMode,
 		GrokVideoSourceURLEnabled:            settings.GrokVideoSourceURLEnabled,
 		OpenAI409OmitEncryptedHistoryEnabled: settings.OpenAI409OmitEncryptedHistoryEnabled,
+		OpenAISameUserContinuationEnabled:    settings.OpenAISameUserContinuationEnabled,
 		OpenAI400OmitEncryptedHistoryEnabled: settings.OpenAI400OmitEncryptedHistoryEnabled,
 
 		AvailableChannelsEnabled:         settings.AvailableChannelsEnabled,
